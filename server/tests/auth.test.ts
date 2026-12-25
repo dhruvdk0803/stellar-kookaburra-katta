@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { ORIGIN, PASSWORD, settle, startShop, type Shop } from './helpers.ts';
+
+let shop: Shop;
+before(async () => { shop = await startShop(); });
+after(() => shop.stop());
+
+const tokenIn = (text: string) => /token=([\w-]+)/.exec(text)![1]!;
+const mailTo = async (email: string, count = 1) => { await settle(() => shop.mails.filter((mail) => mail.to === email).length >= count); return shop.mails.filter((mail) => mail.to === email).at(-1)!; };
+
+test('register, confirm, sign out, sign in', async () => {
+  const visitor = shop.browser();
+  const registered = await visitor.post('/api/auth/register', { name: 'Asha', email: ' Asha@Example.com ', password: 'laminate-2026' });
+  assert.deepEqual([registered.status, registered.data], [200, { needsConfirmation: true }]);
+  const early = await visitor.post('/api/auth/login', { email: 'asha@example.com', password: 'laminate-2026' });
+  assert.equal(early.status, 403);
+  const token = tokenIn((await mailTo('asha@example.com')).text);
+  assert.equal((await visitor.post('/api/auth/confirm-email', { token })).status, 200);
+  assert.equal((await visitor.get('/api/auth/me')).data.user.name, 'Asha');
+  assert.equal((await shop.browser().post('/api/auth/confirm-email', { token })).status, 400);
+
+  const old = visitor.cookie();
+  await visitor.post('/api/auth/logout');
+  assert.equal((await visitor.get('/api/auth/me')).data.user, null);
+  visitor.setCookie(old);
+  assert.equal((await visitor.get('/api/auth/me')).data.user, null, 'the old cookie must be dead on the server too');
+  assert.equal((await visitor.post('/api/auth/login', { email: 'ASHA@example.com', password: 'laminate-2026' })).status, 200);
+});
+
+test('nobody can find out who has an account', async () => {
+  await shop.addUser('customer', 'known@example.com');
+  const visitor = shop.browser();
+  const [known, unknown] = [await visitor.post('/api/auth/login', { email: 'known@example.com', password: 'wrong-pass' }), await visitor.post('/api/auth/login', { email: 'nobody@example.com', password: 'wrong-pass' })];
+  assert.deepEqual([known.status, known.data], [unknown.status, unknown.data]);
+  assert.deepEqual((await visitor.post('/api/auth/forgot-password', { email: 'known@example.com' })).data, (await visitor.post('/api/auth/forgot-password', { email: 'nobody@example.com' })).data);
+  const again = await visitor.post('/api/auth/register', { name: 'X', email: 'known@example.com', password: 'another-pass-1' });
+  assert.deepEqual(again.data, { needsConfirmation: true });
+  assert.equal((await visitor.post('/api/auth/login', { email: 'known@example.com', password: PASSWORD })).status, 200, 'the real password still works');
+});
+
+test('a password reset signs every other device out and works once', async () => {
+  const phone = await shop.signedIn(), laptop = shop.browser(), visitor = shop.browser();
+  await laptop.post('/api/auth/login', { email: phone.email, password: PASSWORD });
+  await visitor.post('/api/auth/forgot-password', { email: phone.email });
+  const first = tokenIn((await mailTo(phone.email)).text);
+  await visitor.post('/api/auth/forgot-password', { email: phone.email });
+  const token = tokenIn((await mailTo(phone.email, 2)).text);
+  assert.equal((await visitor.post('/api/auth/reset-password', { token: first, password: 'brand-new-pass' })).status, 400, 'only the newest link works');
+  assert.equal((await visitor.post('/api/auth/reset-password', { token, password: 'short' })).status, 400);
+  assert.equal((await visitor.post('/api/auth/reset-password', { token, password: 'brand-new-pass' })).status, 200);
+  assert.equal((await visitor.post('/api/auth/reset-password', { token, password: 'brand-new-pass' })).status, 400);
+  assert.deepEqual([(await phone.get('/api/auth/me')).data.user, (await laptop.get('/api/auth/me')).data.user], [null, null]);
+  assert.equal((await phone.post('/api/auth/login', { email: phone.email, password: PASSWORD })).status, 401);
+});
+
+test('an expired link does nothing', async () => {
+  const user = await shop.signedIn();
+  await user.post('/api/auth/forgot-password', { email: user.email });
+  const token = tokenIn((await mailTo(user.email)).text);
+  await shop.db.query(`UPDATE email_tokens SET expires_at = now() - interval '1 minute' WHERE user_id = $1`, [user.id]);
+  assert.equal((await user.post('/api/auth/reset-password', { token, password: 'brand-new-pass' })).status, 400);
+});
+
+test('guessing is slowed down, even from many addresses', async () => {
+  await shop.addUser('customer', 'target@example.com');
+  for (let tries = 0; tries < 10; tries += 1) assert.equal((await shop.browser().post('/api/auth/login', { email: 'target@example.com', password: `guess-${tries}` })).status, 401);
+  assert.equal((await shop.browser().post('/api/auth/login', { email: 'target@example.com', password: PASSWORD })).status, 429);
+});
+
+test('other websites cannot act for a signed-in customer', async () => {
+  const user = await shop.signedIn();
+  const change = (headers: Record<string, string>) => user.send('PATCH', '/api/auth/me', { name: 'Changed', phone: '9900000000' }, headers);
+  assert.equal((await change({ origin: 'https://evil.example' })).status, 403);
+  assert.equal((await change({ 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await change({ origin: ORIGIN })).data.user.name, 'Changed');
+});
+
+test('customers cannot make themselves an admin', async () => {
+  const user = await shop.signedIn();
+  const { data } = await user.send('PATCH', '/api/auth/me', { name: 'Me', phone: '', role: 'admin' });
+  assert.equal(data.user.role, 'customer');
+});
+
+test('Google joins the right account and disarms a password someone else set', async () => {
+  let nonce = '';
+  const profile = { sub: 'g-1', email: 'gita@example.com', emailVerified: true, name: 'Gita' };
+  shop.context.google = { authorizeUrl: (input) => { nonce = input.nonce; return `https://google.test/?state=${input.state}`; }, exchange: async (input) => { assert.equal(input.nonce, nonce); return profile; } };
+  const { buildApp } = await import('../src/app.ts');
+  const app = await buildApp(shop.context);
+  const signIn = async (tamper = false) => {
+    const start = await app.inject({ url: '/api/auth/google?next=/checkout' });
+    const cookie = start.cookies.find((item) => item.name === 'katta_google')!;
+    const state = new URL(start.headers.location!).searchParams.get('state');
+    return app.inject({ url: `/api/auth/google/callback?code=c&state=${tamper ? 'x' : state}`, cookies: { katta_google: cookie.value } });
+  };
+  // An attacker registered Gita's address first, but could never confirm it.
+  await shop.browser().post('/api/auth/register', { name: 'Attacker', email: 'gita@example.com', password: 'attacker-pass' });
+  assert.match((await signIn(true)).headers.location!, /error=google/);
+  assert.equal((await signIn()).headers.location, `${ORIGIN}/checkout`);
+  await signIn();
+  const { rows } = await shop.db.query(`SELECT password_hash, email_verified_at FROM users WHERE email = 'gita@example.com'`);
+  assert.deepEqual([rows.length, rows[0]!.password_hash, rows[0]!.email_verified_at !== null], [1, null, true]);
+  await app.close();
+});
+
+test('passwords copied from Supabase keep working', async () => {
+  // Supabase writes the $2a$ kind of bcrypt hash.
+  const { default: bcrypt } = await import('bcryptjs');
+  const hash = bcrypt.hashSync('old-supabase-pass', 10).replace('$2b$', '$2a$');
+  await shop.db.query(`INSERT INTO users (email, password_hash, email_verified_at) VALUES ('moved@example.com', $1, now())`, [hash]);
+  assert.equal((await shop.browser().post('/api/auth/login', { email: 'moved@example.com', password: 'old-supabase-pass' })).status, 200);
+  const stored = (await shop.db.query(`SELECT password_hash FROM users WHERE email = 'moved@example.com'`)).rows[0]!.password_hash;
+  assert.match(stored, /^scrypt\$/, 'upgraded on the first sign-in');
+  assert.equal((await shop.browser().post('/api/auth/login', { email: 'moved@example.com', password: 'old-supabase-pass' })).status, 200);
+});
