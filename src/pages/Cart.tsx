@@ -1,138 +1,107 @@
-import React from 'react';
-import { useCart } from '@/contexts/CartContext';
-import Navigation from '@/components/Navigation';
-import Footer from '@/components/Footer';
-import { Button } from '@/components/ui/button';
-import { Trash2, ArrowRight, ShoppingCart } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { formatRupees } from '@/lib/money';
-import { calculateOrderTotals } from '@/lib/discounts';
-import { getCartSubtotal } from '@/lib/checkout';
-import { useCartDiscount } from '@/hooks/useCartDiscount';
+import { X } from 'lucide-react';
+import { toast } from 'sonner';
 import DiscountProgress from '@/components/checkout/DiscountProgress';
 import OrderTotals from '@/components/checkout/OrderTotals';
+import PageShell from '@/components/layout/PageShell';
+import ProductGrid from '@/components/product/ProductGrid';
+import ProductImage from '@/components/product/ProductImage';
+import QuantityStepper from '@/components/product/QuantityStepper';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
+import type { ProductSummary } from '@/api/catalog';
+import { useCart } from '@/contexts/CartContext';
+import { useCartDiscount } from '@/hooks/useCartDiscount';
+import { useNewArrivals } from '@/hooks/useCatalog';
+import { getCartSubtotal } from '@/lib/checkout';
+import { calculateOrderTotals } from '@/lib/discounts';
+import { formatRupees } from '@/lib/money';
+import { whatsappLink } from '@/lib/site';
+
+const EmptyCart = () => {
+  const { data: products } = useNewArrivals(5);
+  return (
+    <PageShell title="Cart">
+      <div className="wrap py-14 sm:py-20">
+        <h1 className="title text-[2rem] sm:text-[2.75rem]">Your cart is empty</h1>
+        <p className="mt-3 text-lg text-gray-700">Anything you add stays here, even if you close the page.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link to="/shop" className="btn btn-signal">Shop materials</Link>
+          <Link to="/wishlist" className="btn btn-line">Open wishlist</Link>
+        </div>
+        {products && products.length > 0 && (
+          <section aria-labelledby="cart-ideas" className="mt-16 border-t border-gray-200 pt-10">
+            <h2 id="cart-ideas" className="title mb-6 text-2xl">Recently added to the shop</h2>
+            <ProductGrid products={products as unknown as ProductSummary[]} className="lg:grid-cols-5" />
+          </section>
+        )}
+      </div>
+    </PageShell>
+  );
+};
 
 const Cart = () => {
-  const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
-  const { percent, isLoading: discountLoading } = useCartDiscount(cart);
+  const { cart, updateQuantity, removeFromCart, clearCart, addToCart, cartCount } = useCart();
+  // The server decides the discount for this exact cart; the rupee maths here
+  // matches the server's, so the total shown is the total charged.
+  const { percent, isLoading } = useCartDiscount(cart);
+  if (cart.length === 0) return <EmptyCart />;
 
-  // The random discount percent is decided by the server for this exact cart
-  // (useCartDiscount) and is re-asked on every add / remove / quantity change.
-  // Rupee maths is the same as the server's (whole paise); GST is included in
-  // product prices and shipping is free.
-  const subtotal = getCartSubtotal(cart);
-  const totals = calculateOrderTotals(subtotal, percent);
+  const totals = calculateOrderTotals(getCartSubtotal(cart), percent);
+  const listMessage = ['Hi Katta Interiors, I need help with this cart:', ...cart.map((item) => `${item.quantity} × ${item.name}`)].join('\n');
 
-  if (cart.length === 0) {
-    return (
-      <div className="min-h-screen bg-gray-50 font-poppins flex flex-col">
-        <Navigation />
-        <div className="flex-1 flex items-center justify-center py-20 px-4">
-          <div className="text-center bg-white p-10 rounded-3xl shadow-sm max-w-md w-full border border-gray-100">
-            <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <ShoppingCart className="h-10 w-10 text-gray-400" />
-            </div>
-            <h2 className="text-2xl font-playfair font-bold text-gray-900 mb-3">Your Cart is Empty</h2>
-            <p className="text-gray-500 mb-8">Looks like you haven't added anything yet.</p>
-            <Link to="/shop">
-              <Button className="w-full rounded-full bg-primary hover:bg-primary/90 text-primary-foreground py-6 text-lg">
-                Start Shopping
-              </Button>
-            </Link>
-          </div>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
+  const remove = (item: (typeof cart)[number]) => {
+    removeFromCart(item.id);
+    const { quantity, ...rest } = item;
+    toast(`${item.name} removed`, { action: { label: 'Undo', onClick: () => addToCart(rest, quantity) } });
+  };
+  const clear = () => {
+    const saved = [...cart];
+    clearCart();
+    toast('Cart cleared', { action: { label: 'Undo', onClick: () => saved.forEach(({ quantity, ...rest }) => addToCart(rest, quantity)) } });
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50 font-poppins">
-      <Navigation />
-      <div className="py-8 md:py-12 px-4">
-        <div className="max-w-6xl mx-auto">
-          <h1 className="text-3xl font-playfair font-bold text-gray-900 mb-8">Shopping Cart</h1>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2 space-y-4">
-              <DiscountProgress percent={percent} isLoading={discountLoading} hasItems={cart.length > 0} />
-              {cart.map((item) => (
-                <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 bg-white border border-gray-100 rounded-2xl shadow-sm relative">
-                  <img src={item.image} alt={item.name} className="w-full sm:w-24 h-40 sm:h-24 object-cover rounded-xl flex-shrink-0" />
-                  
-                  <div className="flex-1 w-full pr-8 sm:pr-0">
-                    <h3 className="font-semibold text-gray-900 text-lg sm:text-base line-clamp-2">{item.name}</h3>
-                    <p className="text-primary font-bold mt-1">₹{formatRupees(item.price)}</p>
-                  </div>
-                  
-                  <div className="flex items-center justify-between w-full sm:w-auto mt-2 sm:mt-0 border-t sm:border-t-0 border-gray-100 pt-4 sm:pt-0">
-                    <div className="flex items-center space-x-3 bg-gray-50 rounded-lg p-1">
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-10 w-10 sm:h-8 sm:w-8 rounded-md"
-                        aria-label={`Decrease quantity of ${item.name}`}
-                        onClick={() => updateQuantity(item.id, Math.max(1, item.quantity - 1))}
-                      >
-                        -
-                      </Button>
-                      <span className="w-8 text-center font-medium">{item.quantity}</span>
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-10 w-10 sm:h-8 sm:w-8 rounded-md"
-                        aria-label={`Increase quantity of ${item.name}`}
-                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                      >
-                        +
-                      </Button>
+    <PageShell title="Cart">
+      <div className="wrap pb-16 pt-7 sm:pt-10">
+        <div className="mb-6 flex items-end justify-between gap-6">
+          <h1 className="title text-[2rem] sm:text-[2.75rem]">Cart <span className="font-normal text-gray-500">{cartCount}</span></h1>
+          <button type="button" onClick={clear} className="link min-h-9">Clear cart</button>
+        </div>
+
+        <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_24rem]">
+          <div className="min-w-0">
+            <DiscountProgress percent={percent} isLoading={isLoading} hasItems className="mb-2" />
+            <ul className="divide-y divide-gray-200 border-b border-gray-200">
+              {cart.map((item) => {
+                const path = `/product/${item.id.split(':')[0]}`;
+                return (
+                  <li key={item.id} className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] gap-x-4 gap-y-3 py-5 sm:grid-cols-[6.5rem_minmax(0,1fr)_8.5rem_7rem_auto] sm:items-center sm:gap-x-5">
+                    <Link to={path} tabIndex={-1} aria-hidden="true" className="row-span-2 aspect-square rounded-md bg-tile p-2 sm:row-span-1"><ProductImage src={item.image} /></Link>
+                    <div className="min-w-0 leading-snug">
+                      <Link to={path} className="line-clamp-3 text-[1.0625rem] font-medium underline-offset-4 [overflow-wrap:anywhere] hover:underline">{item.name}</Link>
+                      <p className="mt-1 text-gray-600">₹{formatRupees(item.price)} each</p>
                     </div>
-                    <p className="font-bold text-lg sm:text-base ml-6 sm:ml-8 min-w-[80px] text-right">₹{formatRupees(item.price * item.quantity)}</p>
-                  </div>
-
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    onClick={() => removeFromCart(item.id)}
-                    aria-label={`Remove ${item.name} from cart`}
-                    className="absolute top-4 right-4 sm:relative sm:top-auto sm:right-auto text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full"
-                  >
-                    <Trash2 className="h-5 w-5" />
-                  </Button>
-                </div>
-              ))}
-              <div className="flex justify-end pt-4">
-                <Button variant="outline" onClick={clearCart} className="rounded-full text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700">
-                  Clear Cart
-                </Button>
-              </div>
-            </div>
-
-            <div className="space-y-6">
-              <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 sticky top-24">
-                <h2 className="text-xl font-semibold text-gray-900 mb-6">Order Summary</h2>
-                <OrderTotals totals={totals} updating={discountLoading} />
-
-                <div className="mt-8 space-y-3">
-                  <Button asChild className="w-full rounded-full bg-primary hover:bg-primary/90 text-primary-foreground py-6 text-lg flex items-center justify-center gap-2 shadow-md">
-                    <Link to="/checkout">
-                      Proceed to Checkout
-                      <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                  <Button asChild variant="outline" className="w-full rounded-full py-6 text-base">
-                    <Link to="/shop">Continue Shopping</Link>
-                  </Button>
-                </div>
-                <p className="text-xs text-gray-500 text-center mt-4">
-                  Prices include GST. Shipping is free on every order.
-                </p>
-              </div>
-            </div>
+                    <button type="button" onClick={() => remove(item)} aria-label={`Remove ${item.name}`} className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center self-start text-gray-600 hover:text-gray-900 sm:order-last sm:mt-0 sm:self-center">
+                      <X className="h-5 w-5" />
+                    </button>
+                    <QuantityStepper size="sm" value={item.quantity} label={item.name} onChange={(quantity) => updateQuantity(item.id, quantity)} className="col-start-2 w-32 sm:col-start-auto sm:w-full" />
+                    <p className="self-center text-right text-lg font-bold">₹{formatRupees(item.price * item.quantity)}</p>
+                  </li>
+                );
+              })}
+            </ul>
+            <Link to="/shop" className="link mt-6 inline-block">Continue shopping</Link>
           </div>
+
+          <aside aria-labelledby="cart-summary" className="rounded-md bg-gray-100 p-5 sm:p-6 lg:sticky lg:top-[9rem]">
+            <h2 id="cart-summary" className="title mb-4 text-xl">Order total</h2>
+            <OrderTotals totals={totals} updating={isLoading} />
+            <Link to="/checkout" className="btn btn-signal mt-5 min-h-[3.25rem] w-full text-lg">Go to checkout</Link>
+            <a href={whatsappLink(listMessage)} target="_blank" rel="noopener noreferrer" className="btn btn-line mt-2.5 w-full"><WhatsAppIcon />Ask about this cart</a>
+          </aside>
         </div>
       </div>
-      <Footer />
-    </div>
+    </PageShell>
   );
 };
 

@@ -6,31 +6,21 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchDiscountSettings, saveDiscountSettings } from '@/api/admin';
 import { formatDiscountPercent } from '@/lib/discounts';
+import { getErrorMessage } from '@/lib/errors';
 import {
   RANDOM_DISCOUNT_MAX_PERCENT,
-  isMissingTableError,
   validateRandomDiscountInput,
 } from '@/lib/randomDiscountForm';
 
 type LoadState =
   | { status: 'loading' }
   | { status: 'ready' }
-  | { status: 'missing-table' }
   | { status: 'error'; message: string };
 
-const MIGRATION_NOTICE = 'Run the random discount SQL migration first.';
-
-const getErrorMessage = (error: unknown) => {
-  if (error instanceof Error) return error.message;
-  if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message);
-  return String(error);
-};
-
 /**
- * Admin card for the Automatic Random Discount: the single row (id = 1) of
- * public.discount_settings. The percent each cart gets is decided by the server
+ * Admin card for the Automatic Random Discount. The percent each cart gets is decided by the server
  * between these two bounds; nothing here is ever sent by the storefront.
  */
 const RandomDiscountSettings = () => {
@@ -43,27 +33,16 @@ const RandomDiscountSettings = () => {
 
   const load = useCallback(async () => {
     setState({ status: 'loading' });
-    // The table is created by the random discount migration, so it is not in the generated client types.
-    const { data, error } = await supabase
-      .from('discount_settings' as never)
-      .select('enabled, min_percent, max_percent')
-      .eq('id', 1)
-      .maybeSingle();
-    if (error) {
-      console.error('Could not load random discount settings:', error);
-      setState(isMissingTableError(error) ? { status: 'missing-table' } : { status: 'error', message: getErrorMessage(error) });
-      return;
+    try {
+      const settings = await fetchDiscountSettings();
+      setEnabled(settings.enabled);
+      setMin(String(settings.min_percent));
+      setMax(String(settings.max_percent));
+      setFieldError(null);
+      setState({ status: 'ready' });
+    } catch (error) {
+      setState({ status: 'error', message: getErrorMessage(error) });
     }
-    const row = data as { enabled?: boolean; min_percent?: number | string; max_percent?: number | string } | null;
-    if (!row) {
-      setState({ status: 'error', message: 'The discount settings row (id 1) is missing. Run the random discount SQL migration again.' });
-      return;
-    }
-    setEnabled(row.enabled !== false);
-    setMin(String(Number(row.min_percent)));
-    setMax(String(Number(row.max_percent)));
-    setFieldError(null);
-    setState({ status: 'ready' });
   }, []);
 
   useEffect(() => {
@@ -80,20 +59,7 @@ const RandomDiscountSettings = () => {
     setFieldError(null);
     setSaving(true);
     try {
-      const { data, error } = await supabase
-        .from('discount_settings' as never)
-        .update({
-          enabled,
-          min_percent: result.min_percent,
-          max_percent: result.max_percent,
-          updated_at: new Date().toISOString(),
-        } as never)
-        .eq('id', 1)
-        .select('id');
-      if (error) throw error;
-      if (!data || (data as unknown[]).length === 0) {
-        throw new Error('Nothing was saved. Your account may not have permission to change discount settings.');
-      }
+      await saveDiscountSettings({ enabled, min_percent: result.min_percent, max_percent: result.max_percent });
       setMin(String(result.min_percent));
       setMax(String(result.max_percent));
       toast.success(
@@ -102,20 +68,14 @@ const RandomDiscountSettings = () => {
           : 'Saved. The automatic random discount is switched off.',
       );
     } catch (error) {
-      console.error('Could not save random discount settings:', error);
-      if (isMissingTableError(error)) {
-        setState({ status: 'missing-table' });
-        toast.error(MIGRATION_NOTICE);
-      } else {
-        toast.error(getErrorMessage(error));
-      }
+      toast.error(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Card className="max-w-2xl">
+    <Card className="max-w-2xl border-gray-200 shadow-none">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <Percent className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -133,16 +93,9 @@ const RandomDiscountSettings = () => {
           </div>
         )}
 
-        {state.status === 'missing-table' && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{MIGRATION_NOTICE}</span>
-          </div>
-        )}
-
         {state.status === 'error' && (
           <div className="space-y-3" role="alert">
-            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 break-words">{state.message}</span>
             </div>
@@ -152,10 +105,10 @@ const RandomDiscountSettings = () => {
 
         {state.status === 'ready' && (
           <>
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 p-3">
+            <div className="flex items-center justify-between gap-4 rounded-md border border-gray-100 p-3">
               <Label htmlFor="random-discount-enabled" className="cursor-pointer">
                 <span className="block font-medium">Enabled</span>
-                <span className="block text-xs font-normal text-gray-500">
+                <span className="block text-sm font-normal text-gray-500">
                   {enabled ? 'Customers get an automatic random discount.' : 'No automatic discount is applied.'}
                 </span>
               </Label>
@@ -174,7 +127,7 @@ const RandomDiscountSettings = () => {
                   aria-invalid={fieldError?.field === 'min'}
                   placeholder="e.g. 0.5"
                 />
-                {fieldError?.field === 'min' && <p className="text-xs text-red-600">{fieldError.error}</p>}
+                {fieldError?.field === 'min' && <p className="text-sm text-red-600">{fieldError.error}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="random-discount-max">Maximum %</Label>
@@ -187,10 +140,10 @@ const RandomDiscountSettings = () => {
                   aria-invalid={fieldError?.field === 'max'}
                   placeholder={`up to ${RANDOM_DISCOUNT_MAX_PERCENT}`}
                 />
-                {fieldError?.field === 'max' && <p className="text-xs text-red-600">{fieldError.error}</p>}
+                {fieldError?.field === 'max' && <p className="text-sm text-red-600">{fieldError.error}</p>}
               </div>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-sm text-gray-500">
               Both values must be above 0%, at most {RANDOM_DISCOUNT_MAX_PERCENT}%, with up to 2 decimals, and the
               minimum cannot exceed the maximum.
             </p>

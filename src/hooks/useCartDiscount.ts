@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchCartDiscount as requestDiscount } from '@/api/orders';
 import { useAuth } from '@/contexts/AuthContext';
 import { MAX_DISCOUNT_PERCENT } from '@/lib/discounts';
 
@@ -22,7 +22,7 @@ export const cartDiscountKey = (cart: ReadonlyArray<CartLine>): string =>
     .sort()
     .join('|');
 
-/** Parse a canonical key back into RPC lines (ids may contain ':' for variants, so split on the LAST one). */
+/** Parse a canonical key back into cart lines (ids may contain ':' for variants, so split on the LAST one). */
 const keyToItems = (key: string): { product_id: string; quantity: number }[] =>
   key === ''
     ? []
@@ -32,12 +32,7 @@ const keyToItems = (key: string): { product_id: string; quantity: number }[] =>
       });
 
 const fetchCartDiscount = async (key: string): Promise<number> => {
-  const { data, error } = await supabase.rpc('get_cart_discount_percent', { p_items: keyToItems(key) });
-  if (error) {
-    console.error('Could not load the automatic random discount:', error);
-    throw error;
-  }
-  const percent = Number(data);
+  const percent = Number(await requestDiscount(keyToItems(key)));
   return Number.isFinite(percent) ? Math.min(Math.max(percent, 0), MAX_DISCOUNT_PERCENT) : 0;
 };
 
@@ -51,10 +46,9 @@ const fetchCartDiscount = async (key: string): Promise<number> => {
  *   (debounce pending or request in flight); `percent` then holds the previous
  *   cart's value, so show it dimmed and never use it to charge. Checkout blocks
  *   submitting while `isLoading`.
- * - Empty cart: 0, no request. RPC error (e.g. migration not applied): 0 and
- *   `isError`, so the UI shows no discount instead of breaking; the order edge
- *   functions stay authoritative and answer a stale total with HTTP 409 (then
- *   invalidate CART_DISCOUNT_QUERY_KEY).
+ * - Empty cart: 0, no request. When the request fails: 0 and `isError`, so the
+ *   page shows no discount instead of breaking; checkout still answers a stale
+ *   total with HTTP 409 (then invalidate CART_DISCOUNT_QUERY_KEY).
  */
 export const useCartDiscount = (
   cart: ReadonlyArray<CartLine>,

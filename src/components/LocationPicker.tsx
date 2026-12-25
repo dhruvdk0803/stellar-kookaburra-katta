@@ -3,7 +3,6 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 // The runtime module + CSS are loaded with dynamic import() the first time the map is opened.
 import type * as LeafletNS from 'leaflet';
 import { Loader2, LocateFixed, Map as MapIcon, MapPin, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
   DEFAULT_MAP_CENTER,
@@ -45,8 +44,8 @@ const FAILURE_MESSAGES: Record<GeolocationFailureReason, string> = {
 // Inline SVG pin (no image assets, so Leaflet's default-icon path detection never matters under Vite).
 const PIN_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="42" viewBox="0 0 36 46" aria-hidden="true" focusable="false" style="display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))">' +
-  '<path d="M18 1C8.6 1 1 8.6 1 18c0 12.8 17 26.5 17 26.5S35 30.8 35 18C35 8.6 27.4 1 18 1z" fill="#dc2626" stroke="#ffffff" stroke-width="2"/>' +
-  '<circle cx="18" cy="18" r="6.5" fill="#ffffff"/>' +
+  '<path d="M18 1C8.6 1 1 8.6 1 18c0 12.8 17 26.5 17 26.5S35 30.8 35 18C35 8.6 27.4 1 18 1z" fill="#141412" stroke="#ffffff" stroke-width="2"/>' +
+  '<circle cx="18" cy="18" r="6.5" fill="#ffc60a"/>' +
   '</svg>';
 
 const createPinIcon = (L: LeafletModule) =>
@@ -298,36 +297,32 @@ const LocationPicker = ({ value, onChange, disabled = false, className }: Locati
   return (
     <section className={cn('space-y-3', className)} aria-labelledby={titleId}>
       <div>
-        <h3 id={titleId} className="font-semibold text-gray-900">
-          Exact Delivery Location
-        </h3>
-        <p className="text-sm text-muted-foreground">Optional - helps our delivery team find you</p>
+        <h3 id={titleId} className="font-medium">Exact spot on the map <span className="font-normal text-gray-600">(optional)</span></h3>
+        <p className="text-gray-600">Helps the driver find you, especially at a new site.</p>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Button
+        <button
           type="button"
-          variant="outline"
           onClick={handleUseCurrentLocation}
           disabled={disabled || locating}
           aria-busy={locating}
-          className="w-full gap-2 rounded-full bg-white sm:w-auto"
+          className="btn btn-line w-full px-4 sm:w-auto"
         >
           {locating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <LocateFixed className="h-4 w-4" aria-hidden="true" />}
-          {locating ? 'Locating...' : 'Use My Current Location'}
-        </Button>
-        <Button
+          {locating ? 'Locating...' : 'Use my location'}
+        </button>
+        <button
           type="button"
-          variant="outline"
           onClick={handleToggleMap}
           disabled={disabled}
           aria-expanded={mapOpen}
           aria-busy={mapLoading}
-          className="w-full gap-2 rounded-full bg-white sm:w-auto"
+          className="btn btn-line w-full px-4 sm:w-auto"
         >
           {mapLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MapIcon className="h-4 w-4" aria-hidden="true" />}
-          {mapOpen ? (mapReady ? 'Hide Map' : 'Loading Map...') : 'Choose Location on Map'}
-        </Button>
+          {mapOpen ? (mapReady ? 'Hide map' : 'Loading map…') : 'Choose on map'}
+        </button>
       </div>
 
       {/* Polite live region: always mounted so screen readers announce changes. */}
@@ -362,7 +357,7 @@ const LocationPicker = ({ value, onChange, disabled = false, className }: Locati
       )}
 
       {hasPin && (
-        <div className="rounded-lg border border-gray-200 bg-white p-3 text-sm">
+        <div className="rounded-md border border-gray-300 bg-white p-3.5">
           <div className="flex items-start gap-2">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <div className="min-w-0 flex-1 space-y-0.5">
@@ -380,17 +375,15 @@ const LocationPicker = ({ value, onChange, disabled = false, className }: Locati
               ) : null}
             </div>
           </div>
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
             onClick={handleClear}
             disabled={disabled}
-            className="-ml-2 mt-1 h-8 gap-1.5 px-2 text-muted-foreground hover:text-destructive"
+            className="-ml-1 mt-1 inline-flex min-h-9 items-center gap-1.5 px-1 text-gray-600 hover:text-gray-900"
           >
             <X className="h-4 w-4" aria-hidden="true" />
             Clear location
-          </Button>
+          </button>
         </div>
       )}
     </section>

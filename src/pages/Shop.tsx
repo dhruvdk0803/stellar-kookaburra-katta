@@ -1,322 +1,180 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import Navigation from '@/components/Navigation';
-import ShopFilters from '@/components/ShopFilters';
-import ProductCard from '@/components/ProductCard';
-import Footer from '@/components/Footer';
-import { useWishlist } from '@/contexts/WishlistContext';
-import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Filter, Loader2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
-import {
-  categorySelectionFromParams,
-  filterNonEmptyCategories,
-  normalizeFilterValue,
-  productBrowsingCategories,
-  productMatchesSelectedCategories,
-} from '@/lib/categories';
-import { matchesSearch } from '@/lib/search';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { SlidersHorizontal, X } from 'lucide-react';
+import PageShell from '@/components/layout/PageShell';
+import ProductGrid from '@/components/product/ProductGrid';
+import ShopFilters from '@/components/shop/ShopFilters';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useCatalog, useCategories } from '@/hooks/useCatalog';
+import { categoryShopUrl } from '@/lib/catalog';
+import { productCategoryLabel } from '@/lib/categories';
+import { categoryDisplayName } from '@/lib/homeCatalog';
+import { formatRupees } from '@/lib/money';
+import { applyShopFilters, filtersFromParams, filtersToParams, includesFacet, SORT_LABELS, type ShopFilterState, type SortKey } from '@/lib/shopFilters';
+import { whatsappLink } from '@/lib/site';
+import { cn } from '@/lib/utils';
 
-// Fetch all active products with pagination. PostgREST caps any single
-// request at 1000 rows regardless of the requested limit, so the catalog
-// must be fetched in 1000-row pages until a short page comes back.
-async function fetchAllProducts(): Promise<any[]> {
-  const PAGE = 1000;
-  let all: any[] = [];
-  let from = 0;
-  for (;;) {
-    const { data, error } = await supabase
-      .from('products')
-      // Only the columns the list UI uses (ProductCard, filters, sort); drops description/specs/policies (~65% of the payload).
-      .select('id, name, price, image_url, images, category_id, created_at, variants, categories(name, slug, parent_id), brands(name, slug)')
-      .eq('is_active', true)
-      // Stable order: range pages over an unordered query can repeat or skip rows.
-      .order('id')
-      .range(from, from + PAGE - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    all = all.concat(data);
-    if (data.length < PAGE) break;
-    from += PAGE;
-  }
-  return all;
-}
+const PAGE_SIZE = 24;
 
 const Shop = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
-  const { isInWishlist, toggleWishlist } = useWishlist();
-  
-  const [allProducts, setAllProducts] = useState<any[]>([]);
-  const [filteredProducts, setFilteredProducts] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [sortBy, setSortBy] = useState('newest');
-  const [visibleCount, setVisibleCount] = useState(24);
-  // Price slider ceiling: the highest-priced active product, rounded up to a
-  // clean step, so premium items (e.g. digital locks) are never filtered out.
-  const [priceMax, setPriceMax] = useState(10000);
-  const [filters, setFilters] = useState(() => {
-    // Retired category slugs/labels in old links resolve to the current slug (lib/categories.ts).
-    const categoriesFromUrl = categorySelectionFromParams(searchParams);
-    const brandsFromUrl = searchParams.getAll('brand');
-    return {
-      category: categoriesFromUrl.length > 0 ? categoriesFromUrl : [],
-      brand: brandsFromUrl,
-      price: [0, 10000],
-    };
-  });
+  const [params, setParams] = useSearchParams();
+  const query = params.toString();
+  const filters = useMemo(() => filtersFromParams(new URLSearchParams(query)), [query]);
+  const catalog = useCatalog();
+  const categoryQuery = useCategories();
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  useEffect(() => setVisible(PAGE_SIZE), [query]);
 
-  // Fetch products and categories from Supabase
-  useEffect(() => {
-    let active = true;
-    const fetchData = async () => {
-      setLoading(true);
-
-      try {
-        const [prodRes, catRes] = await Promise.all([
-          // Paged fetch (see fetchAllProducts) — a single request caps at 1000
-          // rows server-side, which would silently hide everything past #1000.
-          fetchAllProducts(),
-          supabase.from('categories').select('*')
-        ]);
-        if (!active) return;
-
-        if (prodRes) {
-          setAllProducts(prodRes);
-          setFilteredProducts(prodRes);
-          // Raise the default price ceiling to cover the whole catalog instead
-          // of the old hard-coded ₹10,000 cap.
-          const maxPrice = prodRes.reduce((m, p) => Math.max(m, Number(p.price) || 0), 0);
-          const roundedMax = Math.ceil(maxPrice / 1000) * 1000;
-          setPriceMax(roundedMax);
-          setFilters(prev => (prev.price[1] >= roundedMax ? prev : { ...prev, price: [prev.price[0], roundedMax] }));
-        }
-        if (catRes.data) {
-          setCategories(catRes.data);
-        }
-      } catch (error) {
-        // A failed fetch must not leave the page on an endless spinner.
-        console.error('Failed to load shop catalog', error);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    fetchData();
-    return () => { active = false; };
-  }, []);
-
-  const categoriesById = React.useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
-  const searchTerm = searchParams.get('search') || location.state?.search || '';
-  useEffect(() => {
-    setVisibleCount(24);
-  }, [filters, sortBy, searchTerm]);
-  const searchMatchedProducts = React.useMemo(() => {
-    if (!searchTerm.trim()) return allProducts;
-    // Name, brand and category (and its parent) all count, and Hindi words like
-    // "kabja" are understood (see src/lib/search.ts).
-    return allProducts.filter((product) =>
-      matchesSearch(
-        [
-          product.name,
-          product.brands?.name,
-          product.categories?.name,
-          categoriesById.get(product.categories?.parent_id)?.name,
-        ].filter(Boolean).join(' '),
-        searchTerm,
-      ),
-    );
-  }, [allProducts, searchTerm, categoriesById]);
-
-  // Facets cross-filter each other: a selected brand narrows categories, and
-  // selected categories narrow available brands. Exclude each facet's own
-  // current selection so users can still change or clear it.
-  const categoryFacetProducts = React.useMemo(() => {
-    if (!filters.brand.length) return searchMatchedProducts;
-    const selectedBrands = new Set(filters.brand.map(normalizeFilterValue));
-    return searchMatchedProducts.filter((product) => selectedBrands.has(normalizeFilterValue(product.brands?.slug)));
-  }, [filters.brand, searchMatchedProducts]);
-  const visibleCategories = React.useMemo(
-    () => productBrowsingCategories(filterNonEmptyCategories(categories, categoryFacetProducts.map((product) => product.category_id))),
-    [categories, categoryFacetProducts],
+  const loading = catalog.isPending || categoryQuery.isPending;
+  const failed = !catalog.data && catalog.isError;
+  const view = useMemo(
+    () => applyShopFilters(catalog.data ?? [], categoryQuery.data ?? [], filters),
+    [catalog.data, categoryQuery.data, filters],
   );
-  const availableBrands = React.useMemo(() => {
-    const brandFacetProducts = searchMatchedProducts.filter((product) =>
-      productMatchesSelectedCategories(product, filters.category, categoriesById),
-    );
-    const brandMap = new Map<string, { name: string; slug: string }>();
-    brandFacetProducts.forEach((product) => {
-      if (product.brands?.slug && product.brands?.name) brandMap.set(product.brands.slug, product.brands);
-    });
-    return [...brandMap.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [categoriesById, filters.category, searchMatchedProducts]);
+  const total = view.results.length;
 
-  // Apply Filters and Sorting locally
-  useEffect(() => {
-    let newProducts = searchMatchedProducts.filter((product) =>
-      productMatchesSelectedCategories(product, filters.category, categoriesById),
-    );
-    if (filters.brand.length > 0) {
-      const activeBrands = new Set(filters.brand.map(normalizeFilterValue));
-      newProducts = newProducts.filter((product) => activeBrands.has(normalizeFilterValue(product.brands?.slug)));
-    }
+  const update = (patch: Partial<ShopFilterState>) => setParams(filtersToParams({ ...filters, ...patch }), { preventScrollReset: true });
+  const clearAll = () => setParams(filtersToParams({ ...filters, category: [], brand: [], min: null, max: null, search: '' }));
 
-    // 4. Price Filter
-    if (filters.price && filters.price.length === 2) {
-      newProducts = newProducts.filter(p => p.price >= filters.price[0] && p.price <= filters.price[1]);
-    }
-
-    // 5. Sorting
-    if (sortBy === 'price-asc') {
-      newProducts.sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-desc') {
-      newProducts.sort((a, b) => b.price - a.price);
-    } else if (sortBy === 'newest') {
-      newProducts.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    }
-
-    setFilteredProducts(newProducts);
-  }, [filters, searchMatchedProducts, sortBy, categoriesById]);
-
-  // Sync URL params to state on initial load or URL change
-  useEffect(() => {
-    const categoriesFromUrl = categorySelectionFromParams(searchParams);
-    const brandsFromUrl = searchParams.getAll('brand');
-    setFilters(prevFilters => {
-      if (JSON.stringify(prevFilters.category) === JSON.stringify(categoriesFromUrl) && JSON.stringify(prevFilters.brand) === JSON.stringify(brandsFromUrl)) return prevFilters;
-      return { ...prevFilters, category: categoriesFromUrl, brand: brandsFromUrl };
-    });
-  }, [searchParams]);
-
-  // Also normalize bookmarked or manually edited URLs: a category that does
-  // not exist for the selected brand must not leave an invisible active filter.
-  useEffect(() => {
-    if (!filters.brand.length || !filters.category.length || !allProducts.length) return;
-    const selectedBrands = new Set(filters.brand.map(normalizeFilterValue));
-    const matchingBrandProducts = searchMatchedProducts.filter((product) => selectedBrands.has(normalizeFilterValue(product.brands?.slug)));
-    const validCategories = filters.category.filter((category) =>
-      matchingBrandProducts.some((product) => productMatchesSelectedCategories(product, [category], categoriesById)),
-    );
-    if (validCategories.length === filters.category.length) return;
-
-    const nextFilters = { ...filters, category: validCategories };
-    setFilters(nextFilters);
-    const nextParams = new URLSearchParams();
-    nextFilters.category.forEach((category) => nextParams.append('category', category));
-    nextFilters.brand.forEach((brand) => nextParams.append('brand', brand));
-    const search = searchParams.get('search');
-    if (search) nextParams.set('search', search);
-    setSearchParams(nextParams, { replace: true });
-  }, [allProducts.length, categoriesById, filters, searchMatchedProducts, searchParams, setSearchParams]);
-
-  const handleFilterChange = (newFilters: any) => {
-    const normalizedFilters = { ...newFilters, category: newFilters.category || [], brand: newFilters.brand || [] };
-    const brandSelectionChanged = JSON.stringify(filters.brand) !== JSON.stringify(normalizedFilters.brand);
-    if (brandSelectionChanged && normalizedFilters.brand.length > 0 && normalizedFilters.category.length > 0) {
-      const selectedBrands = new Set(normalizedFilters.brand.map(normalizeFilterValue));
-      const brandProducts = searchMatchedProducts.filter((product) => selectedBrands.has(normalizeFilterValue(product.brands?.slug)));
-      const validCategories = normalizedFilters.category.filter((category: string) =>
-        brandProducts.some((product) => productMatchesSelectedCategories(product, [category], categoriesById)),
-      );
-      normalizedFilters.category = validCategories;
-    }
-
-    setFilters(normalizedFilters);
-    const next = new URLSearchParams();
-    normalizedFilters.category.forEach((category: string) => next.append('category', category));
-    normalizedFilters.brand.forEach((brand: string) => next.append('brand', brand));
-    const search = searchParams.get('search');
-    if (search) next.set('search', search);
-    setSearchParams(next, { replace: true });
+  const findCategory = (value: string) => categoryQuery.data?.find((row) => includesFacet([value], row.slug) || includesFacet([value], row.name));
+  const categoryName = (value: string) => {
+    const row = findCategory(value);
+    return row ? categoryDisplayName(row.slug, productCategoryLabel(row.name) || row.name) : value;
   };
+  const brandName = (slug: string) => catalog.data?.find((product) => includesFacet([slug], product.brands?.slug ?? ''))?.brands?.name ?? slug;
+
+  // One category or one brand alone makes a proper landing title.
+  const single = filters.category.length === 1 ? findCategory(filters.category[0]) : undefined;
+  const parent = single?.parent_id ? categoryQuery.data?.find((row) => row.id === single.parent_id && productCategoryLabel(row.name)) : undefined;
+  const heading = filters.search
+    ? `Results for “${filters.search}”`
+    : filters.category.length === 1
+      ? categoryName(filters.category[0])
+      : !filters.category.length && filters.brand.length === 1
+        ? brandName(filters.brand[0])
+        : 'All products';
+  const subcategories = single ? view.categories.filter((row) => row.parent_id === single.id) : [];
+
+  const chips = [
+    ...(filters.search ? [{ key: 'search', label: `“${filters.search}”`, remove: () => update({ search: '' }) }] : []),
+    ...filters.category.map((value) => ({ key: `c-${value}`, label: categoryName(value), remove: () => update({ category: filters.category.filter((item) => item !== value) }) })),
+    ...filters.brand.map((value) => ({ key: `b-${value}`, label: brandName(value), remove: () => update({ brand: filters.brand.filter((item) => item !== value) }) })),
+    ...(filters.min !== null || filters.max !== null
+      ? [{
+        key: 'price',
+        label: filters.max === null ? `₹${formatRupees(filters.min ?? 0)} and up` : filters.min === null ? `Up to ₹${formatRupees(filters.max)}` : `₹${formatRupees(filters.min)} to ₹${formatRupees(filters.max)}`,
+        remove: () => update({ min: null, max: null }),
+      }]
+      : []),
+  ];
+  const filterPanel = <ShopFilters filters={filters} onChange={update} categories={view.categories} brands={view.brands} />;
+  const countLabel = `${total.toLocaleString('en-IN')} ${total === 1 ? 'product' : 'products'}`;
 
   return (
-    <div className="min-h-screen bg-white font-poppins">
-      <Navigation />
-      <div className="py-12 px-4">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-4 gap-8">
-          <aside className="hidden lg:block lg:col-span-1 space-y-6">
-            <h2 className="text-2xl font-playfair font-bold text-gray-900">Filters</h2>
-            <ShopFilters categories={visibleCategories} onFilterChange={handleFilterChange} filters={filters} priceMax={priceMax} availableBrands={availableBrands} />
+    <PageShell title={heading}>
+      <div className="wrap pb-16 pt-5 sm:pt-7">
+        <nav aria-label="Breadcrumb" className="text-sm text-gray-600">
+          <ol className="flex flex-wrap items-center gap-x-2">
+            <li><Link to="/" className="hover:text-gray-900 hover:underline">Home</Link></li>
+            <li className="flex gap-2 before:content-['/']">{chips.length ? <Link to="/shop" className="hover:text-gray-900 hover:underline">Shop</Link> : 'Shop'}</li>
+            {parent && <li className="flex gap-2 before:content-['/']"><Link to={categoryShopUrl(parent.slug)} className="hover:text-gray-900 hover:underline">{categoryName(parent.slug)}</Link></li>}
+          </ol>
+        </nav>
+
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <h1 className="title text-[2rem] [overflow-wrap:anywhere] sm:text-[2.75rem]">{heading}</h1>
+          <div className="flex w-full items-center gap-2.5 sm:w-auto sm:gap-4">
+            <p className="hidden shrink-0 text-gray-600 lg:block" aria-live="polite">{loading || failed ? '' : countLabel}</p>
+            <Sheet>
+              <SheetTrigger className="btn btn-line flex-1 px-3 sm:flex-none lg:hidden">
+                <SlidersHorizontal className="h-4 w-4" />Filters
+                {chips.length > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-signal px-1 text-xs font-bold">{chips.length}</span>}
+              </SheetTrigger>
+              <SheetContent side="left" className="data-[state=closed]:duration-200 data-[state=open]:duration-300 ease-drawer flex w-[min(24rem,92vw)] max-w-none flex-col gap-0 p-0">
+                <SheetHeader className="border-b border-gray-200 px-5 py-4 text-left">
+                  <SheetTitle className="title text-xl">Filters</SheetTitle>
+                  <SheetDescription className="sr-only">Narrow the products by category, brand and price</SheetDescription>
+                </SheetHeader>
+                <div className="flex-1 overflow-y-auto overscroll-contain p-5">{filterPanel}</div>
+                <div className="flex gap-2 border-t border-gray-200 p-4">
+                  {chips.length > 0 && <button type="button" onClick={clearAll} className="btn btn-line px-4">Clear</button>}
+                  <SheetClose className="btn btn-ink flex-1">Show {countLabel}</SheetClose>
+                </div>
+              </SheetContent>
+            </Sheet>
+            <label className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+              <span className="sr-only">Sort products</span>
+              <select value={filters.sort} onChange={(event) => update({ sort: event.target.value as SortKey })} className="field min-w-0 cursor-pointer border-gray-300 font-medium">
+                {Object.entries(SORT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {subcategories.length > 1 && (
+          <ul aria-label={`Types of ${heading}`} className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+            {subcategories.map((row) => (
+              <li key={row.id} className="shrink-0">
+                <Link to={`/shop?${filtersToParams({ ...filters, category: [row.slug] })}`} className="flex min-h-10 items-center rounded-md bg-gray-100 px-3.5 font-medium transition-colors duration-150 hover:bg-gray-200">{row.name}</Link>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-7 grid gap-x-10 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-x-14">
+          <aside aria-label="Filters" className="hidden lg:block">
+            <div className="thin-scrollbar sticky top-[9rem] -ml-1 max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain pb-6 pl-1 pr-3">
+              {loading
+                ? Array.from({ length: 9 }, (_, index) => <div key={index} className="shimmer mb-3 h-6" />)
+                : filterPanel}
+            </div>
           </aside>
 
-          <main className="lg:col-span-3">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
-              <h2 className="text-3xl font-playfair font-bold text-gray-900">Shop</h2>
-              
-              <div className="flex items-center gap-4 w-full sm:w-auto">
-                <p className="text-gray-600 hidden sm:block whitespace-nowrap">{filteredProducts.length} products</p>
-                
-                <Select value={sortBy} onValueChange={setSortBy}>
-                  <SelectTrigger className="w-full sm:w-[180px] bg-white">
-                    <SelectValue placeholder="Sort by" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="newest">Newest Arrivals</SelectItem>
-                    <SelectItem value="price-asc">Price: Low to High</SelectItem>
-                    <SelectItem value="price-desc">Price: High to Low</SelectItem>
-                  </SelectContent>
-                </Select>
+          <section aria-label="Products" className="min-w-0">
+            {chips.length > 0 && (
+              <ul className="mb-6 flex flex-wrap items-center gap-2" aria-label="Active filters">
+                {chips.map((chip) => (
+                  <li key={chip.key}>
+                    <button type="button" onClick={chip.remove} aria-label={`Remove filter ${chip.label}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-[0.9375rem] hover:border-gray-900">
+                      {chip.label}<X aria-hidden="true" className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+                {chips.length > 1 && <li><button type="button" onClick={clearAll} className="link min-h-9 px-1 text-[0.9375rem]">Clear all</button></li>}
+              </ul>
+            )}
 
-                <div className="lg:hidden">
-                  <Sheet>
-                    <SheetTrigger asChild>
-                      <Button variant="outline" aria-label="Open filters" className="flex items-center gap-2">
-                        <Filter className="h-4 w-4" />
-                        <span className="hidden sm:inline">Filters</span>
-                      </Button>
-                    </SheetTrigger>
-                    <SheetContent side="left" className="w-full max-w-sm overflow-y-auto">
-                      <SheetHeader>
-                        <SheetTitle>Filters</SheetTitle>
-                      </SheetHeader>
-                      <div className="py-4">
-                        <ShopFilters categories={visibleCategories} onFilterChange={handleFilterChange} filters={filters} priceMax={priceMax} availableBrands={availableBrands} />
-                      </div>
-                    </SheetContent>
-                  </Sheet>
-                </div>
+            {failed ? (
+              <div className="py-14">
+                <h2 className="title text-2xl">The products didn’t load</h2>
+                <p className="mt-2 text-gray-700">Check your connection, then try again.</p>
+                <button type="button" onClick={() => { void catalog.refetch(); void categoryQuery.refetch(); }} className="btn btn-ink mt-5">Try again</button>
               </div>
-            </div>
-
-            {loading ? (
-              <div className="flex justify-center items-center py-20">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            ) : !loading && total === 0 ? (
+              <div className="py-14">
+                <h2 className="title text-2xl">No products match this</h2>
+                <p className="mt-2 max-w-md text-gray-700">Remove a filter or try another word. If you need something we don’t list, ask us and we’ll check with our suppliers.</p>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <button type="button" onClick={clearAll} className="btn btn-ink">Clear filters</button>
+                  <a href={whatsappLink(`Hi Katta Interiors, do you have this? ${filters.search}`.trim())} target="_blank" rel="noopener noreferrer" className="btn btn-line"><WhatsAppIcon />Ask on WhatsApp</a>
+                </div>
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {filteredProducts.slice(0, visibleCount).map((product) => (
-                    <ProductCard
-                      key={product.id}
-                      product={product}
-                      isInWishlist={isInWishlist(product.id)}
-                      onWishlistToggle={toggleWishlist}
-                    />
-                  ))}
-                </div>
-                {filteredProducts.length > visibleCount && (
-                  <div className="mt-10 flex flex-col items-center gap-3 text-center">
-                    <p className="text-sm text-gray-600">Showing {visibleCount} of {filteredProducts.length} products</p>
-                    <Button variant="outline" className="min-h-11 rounded-full px-8" onClick={() => setVisibleCount((count) => count + 24)}>
-                      Load more products
-                    </Button>
-                  </div>
-                )}
-                {filteredProducts.length === 0 && (
-                  <div className="text-center py-12">
-                    <p className="text-gray-500 text-lg">No products found. Try adjusting your search or filters.</p>
+                <ProductGrid products={loading ? undefined : view.results.slice(0, visible)} placeholders={12} eagerCount={4} className={cn('xl:grid-cols-4')} />
+                {!loading && total > visible && (
+                  <div className="mt-12 flex flex-col items-center gap-3">
+                    <p className="text-gray-600">Showing {visible} of {countLabel}</p>
+                    <button type="button" onClick={() => setVisible((count) => count + PAGE_SIZE)} className="btn btn-line px-8">Show more</button>
                   </div>
                 )}
               </>
             )}
-          </main>
+          </section>
         </div>
       </div>
-      <Footer />
-    </div>
+    </PageShell>
   );
 };
 

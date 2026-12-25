@@ -1,102 +1,49 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import Navigation from '@/components/Navigation';
-import Footer from '@/components/Footer';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardContent } from '@/components/ui/card';
-import { Mail, Loader2 } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { supabase } from '@/integrations/supabase/client';
-import { toast } from 'sonner';
+import { requestPasswordReset } from '@/api/auth';
+import AuthLayout from '@/components/auth/AuthLayout';
+import { getErrorMessage } from '@/lib/errors';
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    
-    setLoading(false);
-    
-    if (error) {
-      toast.error(error.message);
-    } else {
-      setSubmitted(true);
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await requestPasswordReset(email.trim());
+      setSent(true);
+    } catch (failure) {
+      setError(getErrorMessage(failure));
+    } finally {
+      setBusy(false);
     }
   };
 
-  if (submitted) {
+  if (sent) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col font-poppins">
-        <Navigation />
-        <div className="flex-1 flex items-center justify-center py-12 px-4">
-          <div className="max-w-md w-full space-y-8 text-center">
-            <Card className="shadow-lg border-0">
-              <CardContent className="p-8">
-                <h1 className="text-3xl font-playfair font-bold text-gray-900 mb-4">Check Your Email</h1>
-                <p className="text-gray-600 mb-8">We've sent a password reset link to {email}.</p>
-                <Button onClick={() => navigate('/login')} className="w-full rounded-full bg-primary hover:bg-primary/90">
-                  Back to Login
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-        <Footer />
-      </div>
+      <AuthLayout title="Check your email" heading="Check your email" intro={<>If <strong className="font-semibold text-gray-900 [overflow-wrap:anywhere]">{email}</strong> has an account, a reset link is on its way.</>}>
+        <Link to="/login" className="btn btn-ink">Back to sign in</Link>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col font-poppins">
-      <Navigation />
-      <div className="flex-1 flex items-center justify-center py-12 px-4">
-        <div className="max-w-md w-full space-y-8">
-          <Card className="shadow-lg border-0">
-            <CardContent className="p-8">
-              <div className="text-center mb-8">
-                <h1 className="text-3xl font-playfair font-bold text-gray-900 mb-2">Forgot Password?</h1>
-                <p className="text-gray-600">Enter your email to reset your password.</p>
-              </div>
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                    <Input
-                      type="email"
-                      placeholder="Enter your email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="pl-10"
-                      required
-                    />
-                  </div>
-                </div>
-                <Button type="submit" className="w-full rounded-full bg-primary hover:bg-primary/90" disabled={loading}>
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                  Send Reset Link
-                </Button>
-              </form>
-              <div className="mt-6 text-center">
-                <Link to="/login" className="text-sm text-primary hover:underline font-medium">
-                  Back to Login
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+    <AuthLayout title="Reset your password" heading="Reset your password" intro="Enter your email and we’ll send you a link to choose a new one.">
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <label htmlFor="forgot-email" className="mb-1.5 block font-medium">Email</label>
+          <input id="forgot-email" type="email" required autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="field h-12" />
         </div>
-      </div>
-      <Footer />
-    </div>
+        {error && <p role="alert" className="rounded-md bg-destructive/10 px-3.5 py-2.5 font-medium text-destructive">{error}</p>}
+        <button type="submit" disabled={busy} className="btn btn-ink h-12 w-full text-lg">{busy ? 'Sending…' : 'Send reset link'}</button>
+      </form>
+      <Link to="/login" className="link mt-6 inline-block">Back to sign in</Link>
+    </AuthLayout>
   );
 };
 

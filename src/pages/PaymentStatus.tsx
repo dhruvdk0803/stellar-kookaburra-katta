@@ -1,13 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import Navigation from '@/components/Navigation';
-import Footer from '@/components/Footer';
-import { Button } from '@/components/ui/button';
-import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { Check, Loader2, X } from 'lucide-react';
+import PageShell from '@/components/layout/PageShell';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
+import { fetchMyOrder } from '@/api/orders';
 import { useCart } from '@/contexts/CartContext';
 import { formatRupees } from '@/lib/money';
-import { isUpiOnDeliveryOrder, PAYMENT_METHOD_LABELS } from '@/lib/paymentMethods';
+import { isUpiOnDeliveryOrder, UPI_ON_DELIVERY_DESCRIPTION } from '@/lib/paymentMethods';
+import { whatsappLink } from '@/lib/site';
 
 type Status = 'checking' | 'success' | 'failed' | 'pending' | 'unconfirmed' | 'upi_placed' | 'upi_cancelled';
 
@@ -16,6 +16,10 @@ interface UpiOrderDetails {
   total: number | null;
   address: string | null;
 }
+
+const Mark = ({ tone, children }: { tone: 'good' | 'bad' | 'wait'; children: ReactNode }) => (
+  <span aria-hidden="true" className={`flex h-14 w-14 items-center justify-center rounded-md ${tone === 'good' ? 'bg-signal text-gray-900' : tone === 'bad' ? 'bg-destructive text-white' : 'bg-gray-100 text-gray-900'}`}>{children}</span>
+);
 
 const PaymentStatus = () => {
   const [searchParams] = useSearchParams();
@@ -38,9 +42,8 @@ const PaymentStatus = () => {
     let timer: number | undefined;
 
     let attempts = 0;
-    // The Razorpay checkout handler verifies the signature server-side before
-    // redirecting here; poll the order row briefly in case the DB update lands
-    // just after the redirect.
+    // The payment is normally confirmed before this page opens. Ask a few more
+    // times in case the bank or Razorpay's message is slower than the customer.
     const maxAttempts = 20;
 
     const check = async (): Promise<void> => {
@@ -56,14 +59,7 @@ const PaymentStatus = () => {
       };
 
       try {
-        // '*' (not a column list) so this keeps working before the checkout
-        // migration adds payment_method / the amount breakdown columns.
-        const { data, error } = await supabase
-          .from('orders')
-          .select('*')
-          .eq('id', orderId)
-          .single();
-        if (error) throw error;
+        const data = await fetchMyOrder(orderId);
         if (cancelled) return;
 
         // UPI on Delivery: nothing to poll. The order is placed (payment is
@@ -111,147 +107,53 @@ const PaymentStatus = () => {
     };
   }, [orderId, clearCart]);
 
-  const isUpiView = status === 'upi_placed' || status === 'upi_cancelled';
+  const waiting = status === 'checking' || status === 'pending';
+  const placed = status === 'success' || status === 'upi_placed';
+  const shortId = (upiOrder?.id ?? orderId ?? '').slice(0, 8);
+  const copy: Record<Status, { heading: string; text: string }> = {
+    checking: { heading: 'Checking your payment…', text: 'This takes a few seconds. Please keep this page open.' },
+    pending: { heading: 'Confirming with the bank…', text: 'This takes a few seconds. Please keep this page open.' },
+    success: { heading: 'Payment received', text: 'Thank you. Your order is confirmed and we’ll be in touch about delivery.' },
+    upi_placed: { heading: 'Order placed', text: `Thank you. We’ll be in touch about delivery. ${UPI_ON_DELIVERY_DESCRIPTION}` },
+    upi_cancelled: { heading: 'This order was cancelled', text: 'Nothing was due for it. Message us with the order number if you have a question.' },
+    failed: { heading: 'Payment wasn’t completed', text: 'This order was cancelled. If money left your account, message us with the order number before trying again.' },
+    unconfirmed: { heading: 'We’re still checking this payment', text: 'Please look at your orders before paying again. If money left your account and the order isn’t confirmed, message us with the order number.' },
+  };
+  const { heading, text } = copy[status];
 
   return (
-    <div className="min-h-screen bg-white font-poppins flex flex-col">
-      <Navigation />
-      <div className="flex-1 flex items-center justify-center py-20 px-4">
-        <div className={isUpiView ? 'w-full max-w-md text-center' : 'text-center max-w-md'}>
-          {(status === 'checking' || status === 'pending') && (
-            <>
-              <Loader2 className="h-14 w-14 text-primary animate-spin mx-auto mb-6" />
-              <h2 className="text-2xl font-playfair font-bold text-gray-900 mb-3">
-                {status === 'pending' ? 'Confirming your payment…' : 'Verifying payment…'}
-              </h2>
-              <p className="text-gray-500">Please don't close this window.</p>
-            </>
-          )}
+    <PageShell title={waiting ? 'Checking payment' : heading}>
+      <div className="wrap max-w-3xl py-14 sm:py-20" aria-live="polite" aria-busy={waiting}>
+        {waiting
+          ? <Mark tone="wait"><Loader2 className="h-7 w-7 animate-spin" /></Mark>
+          : placed
+            ? <Mark tone="good"><Check className="h-8 w-8" strokeWidth={3} /></Mark>
+            : status !== 'unconfirmed' && <Mark tone="bad"><X className="h-8 w-8" strokeWidth={3} /></Mark>}
+        <h1 className="title mt-6 text-4xl sm:text-5xl">{heading}</h1>
+        <p className="mt-4 max-w-xl text-lg leading-relaxed text-gray-700">{text}</p>
+        {inventoryIssue && placed && (
+          <p className="mt-5 max-w-xl rounded-md bg-gray-100 px-4 py-3">We’re checking stock for part of your order and will contact you with an update.</p>
+        )}
 
-          {status === 'success' && (
-            <>
-              <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                <CheckCircle2 className="h-11 w-11 text-green-600" />
-              </div>
-              <h2 className="text-3xl font-playfair font-bold text-gray-900 mb-4">Payment Successful!</h2>
-              <p className="text-gray-600 mb-2">Thank you for your order.</p>
-              {inventoryIssue && <p className="mb-4 text-sm text-amber-800">We are checking availability for part of your order and will contact you with an update.</p>}
-              {orderId && (
-                <p className="text-sm text-gray-500 mb-8">
-                  Order ID: <span className="font-mono">{orderId.slice(0, 8)}…</span>
-                </p>
-              )}
-              <Link to="/account">
-                <Button className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-6">
-                  View My Orders
-                </Button>
-              </Link>
-            </>
-          )}
+        {!waiting && shortId && (
+          <dl className="mt-8 max-w-xl border-t border-gray-200">
+            <div className="flex justify-between gap-6 border-b border-gray-200 py-3"><dt className="text-gray-600">Order number</dt><dd className="font-semibold">{shortId}</dd></div>
+            {upiOrder?.total != null && <div className="flex justify-between gap-6 border-b border-gray-200 py-3"><dt className="text-gray-600">Total</dt><dd className="font-semibold">₹{formatRupees(upiOrder.total, true)}</dd></div>}
+            {upiOrder?.address && <div className="flex justify-between gap-6 border-b border-gray-200 py-3"><dt className="shrink-0 text-gray-600">Deliver to</dt><dd className="text-right font-semibold [overflow-wrap:anywhere]">{upiOrder.address}</dd></div>}
+          </dl>
+        )}
 
-          {status === 'upi_placed' && upiOrder && (
-            <>
-              <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                <CheckCircle2 className="h-11 w-11 text-green-600" aria-hidden="true" />
-              </div>
-              <h2 className="text-3xl font-playfair font-bold text-gray-900 mb-3">Order placed</h2>
-              <p className="text-gray-600 mb-6">Thank you for your order. We'll be in touch about delivery.</p>
-              {inventoryIssue && (
-                <p className="mb-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                  We are checking availability for part of your order and will contact you with an update.
-                </p>
-              )}
-              <dl className="mb-8 space-y-3 rounded-2xl border border-gray-100 bg-gray-50 p-4 text-left text-sm sm:p-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <dt className="text-gray-500">Order number</dt>
-                  <dd className="font-mono font-medium text-gray-900">{upiOrder.id.slice(0, 8)}</dd>
-                </div>
-                {upiOrder.total !== null && (
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <dt className="text-gray-500">Total</dt>
-                    <dd className="text-base font-bold text-gray-900">₹{formatRupees(upiOrder.total, true)}</dd>
-                  </div>
-                )}
-                <div className="border-t border-gray-200 pt-3">
-                  <dt className="text-gray-500">Payment</dt>
-                  <dd className="mt-0.5 break-words font-medium text-gray-900">
-                    {PAYMENT_METHOD_LABELS.upi_on_delivery} - pay via UPI when your order is delivered
-                  </dd>
-                </div>
-                {upiOrder.address && (
-                  <div className="border-t border-gray-200 pt-3">
-                    <dt className="text-gray-500">Delivery address</dt>
-                    <dd className="mt-0.5 break-words text-gray-900">{upiOrder.address}</dd>
-                  </div>
-                )}
-              </dl>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                <Button asChild className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-6 w-full sm:w-auto">
-                  <Link to="/account">View My Orders</Link>
-                </Button>
-                <Button asChild variant="outline" className="rounded-full px-8 py-6 w-full sm:w-auto">
-                  <Link to="/shop">Continue Shopping</Link>
-                </Button>
-              </div>
-            </>
-          )}
-
-          {status === 'upi_cancelled' && (
-            <>
-              <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                <XCircle className="h-11 w-11 text-red-600" aria-hidden="true" />
-              </div>
-              <h2 className="text-3xl font-playfair font-bold text-gray-900 mb-4">Order Cancelled</h2>
-              <p className="text-gray-600 mb-8">
-                This order was cancelled. No payment was due for it. Please contact us with your order number
-                {upiOrder ? <> (<span className="font-mono">{upiOrder.id.slice(0, 8)}</span>)</> : null} if you have any questions.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                <Button asChild className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-6 w-full sm:w-auto">
-                  <Link to="/account">View My Orders</Link>
-                </Button>
-                <Button asChild variant="outline" className="rounded-full px-8 py-6 w-full sm:w-auto">
-                  <Link to="/shop">Continue Shopping</Link>
-                </Button>
-              </div>
-            </>
-          )}
-
-          {status === 'failed' && (
-            <>
-              <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                <XCircle className="h-11 w-11 text-red-600" />
-              </div>
-              <h2 className="text-3xl font-playfair font-bold text-gray-900 mb-4">Payment Not Completed</h2>
-              <p className="text-gray-600 mb-8">
-                This order was cancelled. If you were charged, please contact us with your order ID before trying again.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                <Link to="/cart">
-                  <Button className="rounded-full bg-primary hover:bg-primary/90 text-primary-foreground px-8 py-6 w-full">
-                    Back to Cart
-                  </Button>
-                </Link>
-                <Link to="/shop">
-                  <Button variant="outline" className="rounded-full px-8 py-6 w-full">
-                    Continue Shopping
-                  </Button>
-                </Link>
-              </div>
-            </>
-          )}
-
-          {status === 'unconfirmed' && (
-            <>
-              <h2 className="text-2xl font-playfair font-bold text-gray-900 mb-4">Payment status still being checked</h2>
-              <p className="text-gray-600 mb-6">Please check your orders before paying again. If you were charged and the order is not confirmed, contact us with your order ID.</p>
-              <Link to="/account"><Button className="rounded-full">View My Orders</Button></Link>
-            </>
-          )}
-        </div>
+        {!waiting && (
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link to="/account" className="btn btn-ink">See my orders</Link>
+            {status === 'failed' && <Link to="/cart" className="btn btn-line">Back to cart</Link>}
+            {placed
+              ? <Link to="/shop" className="btn btn-line">Keep shopping</Link>
+              : <a href={whatsappLink(`Hi Katta Interiors, I need help with order ${shortId}.`)} target="_blank" rel="noopener noreferrer" className="btn btn-line"><WhatsAppIcon />Get help</a>}
+          </div>
+        )}
       </div>
-      <Footer />
-    </div>
+    </PageShell>
   );
 };
 

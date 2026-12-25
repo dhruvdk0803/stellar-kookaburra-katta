@@ -44,6 +44,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   'digital-lock': 'Digital Locks',
 };
 
+export const categoryDisplayName = (slug: string, name: string): string => CATEGORY_LABELS[slug] || name.trim();
+
 // Used when a category's automatically picked product photo is not representative.
 // A photo the admin sets on the category itself always wins over these.
 const CATEGORY_COVERS: Record<string, string> = {

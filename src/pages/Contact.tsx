@@ -1,132 +1,69 @@
-import React, { useState } from 'react';
-import Navigation from '@/components/Navigation';
-import Footer from '@/components/Footer';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Send, Phone, MapPin, MessageCircle } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpRight, MapPin, Phone } from 'lucide-react';
+import PageShell from '@/components/layout/PageShell';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
+import { PHONE_DISPLAY, PHONE_LINK, whatsappLink } from '@/lib/site';
+
+const EMPTY = { name: '', phone: '', email: '', message: '' };
 
 const Contact = () => {
-  const [formData, setFormData] = useState({ name: '', email: '', phone: '', message: '' });
-  const [submitted, setSubmitted] = useState(false);
+  const [form, setForm] = useState(EMPTY);
+  const [ready, setReady] = useState(false);
+  const set = (field: keyof typeof EMPTY) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { value } = event.target;
+    setForm((current) => ({ ...current, [field]: value }));
+    setReady(false);
+  };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const inquiry = [
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const message = [
       'Hello Katta Interiors, I have a product inquiry.',
-      `Name: ${formData.name}`,
-      `Email: ${formData.email}`,
-      `Phone: ${formData.phone}`,
-      `Message: ${formData.message}`,
+      `Name: ${form.name}`,
+      `Phone: ${form.phone}`,
+      ...(form.email ? [`Email: ${form.email}`] : []),
+      `Message: ${form.message}`,
     ].join('\n');
-    window.open(`https://wa.me/918005708058?text=${encodeURIComponent(inquiry)}`, '_blank', 'noopener,noreferrer');
-    setSubmitted(true);
+    window.open(whatsappLink(message), '_blank', 'noopener,noreferrer');
+    setReady(true);
   };
 
-  const handleWhatsApp = () => {
-    window.open('https://wa.me/918005708058?text=Inquiry from Katta Interiors website', '_blank', 'noopener,noreferrer');
-  };
+  const ways = [
+    { href: PHONE_LINK, icon: <Phone className="h-5 w-5" />, label: 'Call', value: PHONE_DISPLAY },
+    { href: whatsappLink(), icon: <WhatsAppIcon />, label: 'WhatsApp', value: PHONE_DISPLAY },
+    { href: 'https://www.google.com/maps/search/?api=1&query=Jaipur,Rajasthan,India', icon: <MapPin className="h-5 w-5" />, label: 'Find us', value: 'Jaipur, Rajasthan' },
+  ];
 
   return (
-    <div className="min-h-screen bg-white font-poppins">
-      <Navigation />
-      <section className="py-20 px-4">
-        <div className="max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12">
-          <div>
-            <h1 className="text-4xl font-playfair font-bold text-gray-900 mb-8">Contact Us</h1>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <label htmlFor="contact-name" className="block text-sm font-medium text-gray-700">Your Name</label>
-                <Input
-                  id="contact-name"
-                  autoComplete="name"
-                  placeholder="Your Name"
-                  value={formData.name}
-                  onChange={(e) => { setFormData({ ...formData, name: e.target.value }); setSubmitted(false); }}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="contact-email" className="block text-sm font-medium text-gray-700">Email</label>
-                <Input
-                  id="contact-email"
-                  autoComplete="email"
-                  type="email"
-                  placeholder="Your Email"
-                  value={formData.email}
-                  onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setSubmitted(false); }}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="contact-phone" className="block text-sm font-medium text-gray-700">Phone</label>
-                <Input
-                  id="contact-phone"
-                  autoComplete="tel"
-                  type="tel"
-                  placeholder="Your Phone"
-                  value={formData.phone}
-                  onChange={(e) => { setFormData({ ...formData, phone: e.target.value }); setSubmitted(false); }}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <label htmlFor="contact-message" className="block text-sm font-medium text-gray-700">How can we help?</label>
-                <Textarea
-                  id="contact-message"
-                  placeholder="Your Message"
-                  value={formData.message}
-                  onChange={(e) => { setFormData({ ...formData, message: e.target.value }); setSubmitted(false); }}
-                  rows={5}
-                  required
-                />
-              </div>
-              <Button type="submit" className="w-full rounded-full bg-primary hover:bg-primary/90 text-primary-foreground">
-                <Send className="mr-2 h-5 w-5" />
-                Send Message
-              </Button>
-            </form>
-            {submitted && <p className="mt-4 text-sm text-green-700" role="status" aria-live="polite">WhatsApp is ready with your inquiry. Review the details and tap Send to contact our team.</p>}
-          </div>
-
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-2xl font-playfair font-bold text-gray-900 mb-4">Get in Touch</h2>
-              <Button onClick={handleWhatsApp} className="w-full rounded-full bg-primary hover:bg-primary/90 mb-4 text-primary-foreground">
-                <Phone className="mr-2 h-5 w-5" />
-                WhatsApp Inquiry
-              </Button>
-              <div className="bg-gray-50 p-6 rounded-xl space-y-3">
-                <div className="flex items-start">
-                  <MapPin className="h-5 w-5 text-primary mr-3 mt-1 flex-shrink-0" />
-                  <span>Jaipur, Rajasthan, India</span>
-                </div>
-                <div className="flex items-center">
-                  <Phone className="h-5 w-5 text-primary mr-3" />
-                  <a href="tel:+918005708058" className="hover:text-primary">+91 8005708058</a>
-                </div>
-                <div className="flex items-center">
-                  <MessageCircle className="h-5 w-5 text-primary mr-3" />
-                  <a href="https://wa.me/918005708058?text=Inquiry%20from%20Katta%20Interiors%20website" target="_blank" rel="noopener noreferrer" className="hover:text-primary">Chat on WhatsApp</a>
-                </div>
-              </div>
-            </div>
-
-            {/* Map Link */}
-            <a 
-              href="https://www.google.com/maps/search/?api=1&query=Jaipur,Rajasthan,India" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="block h-64 bg-gray-200 rounded-xl flex items-center justify-center text-gray-500 hover:bg-gray-300 hover:text-gray-700 transition-colors"
-            >
-              <MapPin className="h-12 w-12" />
-              <p className="ml-2 font-semibold">View on Google Maps</p>
-            </a>
-          </div>
+    <PageShell title="Contact">
+      <div className="wrap grid gap-12 pb-20 pt-10 sm:pt-14 lg:grid-cols-2 lg:gap-20">
+        <div>
+          <h1 className="display text-5xl sm:text-6xl">Talk to us</h1>
+          <p className="mt-5 max-w-md text-lg leading-relaxed text-gray-700">Stuck on a size, a match or a price? Call, message, or send the form and we’ll reply on WhatsApp.</p>
+          <ul className="mt-8 border-t border-gray-200">
+            {ways.map((way) => (
+              <li key={way.label} className="border-b border-gray-200">
+                <a href={way.href} {...(way.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="group flex min-h-16 items-center gap-4 py-3">
+                  {way.icon}
+                  <span className="min-w-0 flex-1"><span className="block text-gray-600">{way.label}</span><span className="block text-xl font-semibold leading-tight underline-offset-4 group-hover:underline">{way.value}</span></span>
+                  <ArrowUpRight aria-hidden="true" className="h-5 w-5 text-gray-600" />
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
-      </section>
-      <Footer />
-    </div>
+        <form onSubmit={submit} className="space-y-4 rounded-md bg-gray-100 p-5 sm:p-8">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div><label htmlFor="contact-name" className="mb-1.5 block font-medium">Your name</label><input id="contact-name" required autoComplete="name" value={form.name} onChange={set('name')} className="field" /></div>
+            <div><label htmlFor="contact-phone" className="mb-1.5 block font-medium">Mobile number</label><input id="contact-phone" type="tel" required autoComplete="tel" value={form.phone} onChange={set('phone')} className="field" /></div>
+          </div>
+          <div><label htmlFor="contact-email" className="mb-1.5 block font-medium">Email <span className="font-normal text-gray-600">(optional)</span></label><input id="contact-email" type="email" autoComplete="email" value={form.email} onChange={set('email')} className="field" /></div>
+          <div><label htmlFor="contact-message" className="mb-1.5 block font-medium">What do you need?</label><textarea id="contact-message" required rows={6} maxLength={1500} value={form.message} onChange={set('message')} className="field resize-y" /></div>
+          <button type="submit" className="btn btn-ink h-12 w-full text-lg"><WhatsAppIcon />Continue on WhatsApp</button>
+          <p role="status" aria-live="polite" className="text-gray-700">{ready ? 'WhatsApp has your message ready. Press send there to reach us.' : ''}</p>
+        </form>
+      </div>
+    </PageShell>
   );
 };
 

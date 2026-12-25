@@ -8,7 +8,6 @@ import { CartProvider } from '@/contexts/CartContext';
 import { WishlistProvider } from '@/contexts/WishlistContext';
 import { AuthProvider } from '@/contexts/AuthContext';
 import ScrollToTop from '@/components/ScrollToTop';
-import WhatsAppButton from '@/components/WhatsAppButton';
 
 const Index = lazy(() => import('./pages/Index'));
 const Shop = lazy(() => import('./pages/Shop'));
@@ -27,6 +26,7 @@ const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const ConfirmEmail = lazy(() => import('./pages/ConfirmEmail'));
 const Account = lazy(() => import('./pages/Account'));
 const Admin = lazy(() => import('./pages/Admin'));
 const NotFound = lazy(() => import('./pages/NotFound'));
@@ -36,7 +36,7 @@ const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 const Plumbing = lazy(() => import('./pages/Plumbing'));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -48,8 +48,7 @@ const App = () => (
           <WishlistProvider>
             <BrowserRouter>
               <ScrollToTop />
-              <WhatsAppButton />
-              <Suspense fallback={<main className="flex min-h-screen items-center justify-center bg-white text-sm text-gray-500" role="status" aria-live="polite">Loading page…</main>}>
+              <Suspense fallback={<main className="flex min-h-screen items-center justify-center bg-white text-gray-600" role="status" aria-live="polite">Loading page…</main>}>
                 <Routes>
                 <Route path="/" element={<Index />} />
                 <Route path="/shop" element={<Shop />} />
@@ -69,6 +68,7 @@ const App = () => (
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/confirm-email" element={<ConfirmEmail />} />
                 <Route path="/account" element={<Account />} />
                 <Route path="/admin" element={<Admin />} />
                 

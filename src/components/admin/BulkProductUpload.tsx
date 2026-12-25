@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Loader2, Upload
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { supabase } from '@/integrations/supabase/client';
+import { fetchAdminProducts, importProducts } from '@/api/admin';
 import {
   BULK_IMPORT_LIMITS,
   buildCsvTemplate,
@@ -17,7 +17,6 @@ import {
   type ExistingProduct,
   type ImportReport,
   type ImportStatus,
-  type InsertError,
   type ReportMessage,
 } from '@/lib/bulkImport';
 
@@ -37,28 +36,9 @@ const getErrorMessage = (error: unknown) => {
   return String(error);
 };
 
-// Duplicate detection needs every product, drafts included (admins can read them).
-const fetchExistingProducts = async (): Promise<ExistingProduct[]> => {
-  const PAGE_SIZE = 1000;
-  const all: ExistingProduct[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id, name, brand_id')
-      .order('id')
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw error;
-    if (!data?.length) break;
-    all.push(...data.map((product: { name: string | null; brand_id: string | null }) => ({ name: product.name, brand_id: product.brand_id })));
-    if (data.length < PAGE_SIZE) break;
-  }
-  return all;
-};
-
-const insertProducts = async (products: object[]): Promise<InsertError | null> => {
-  const { error } = await supabase.from('products').insert(products);
-  return error ? { message: error.message, code: error.code, details: error.details, hint: error.hint } : null;
-};
+// Duplicate detection needs every product, hidden ones included.
+const fetchExistingProducts = async (): Promise<ExistingProduct[]> =>
+  (await fetchAdminProducts()).map(({ name, brand_id }) => ({ name, brand_id: brand_id ?? null }));
 
 // The BOM makes Excel read the file as UTF-8 (₹, accented names).
 const downloadCsv = (fileName: string, csv: string) => {
@@ -76,8 +56,8 @@ const MessageList = ({ messages }: { messages: ReportMessage[] }) => {
   if (!messages.length) return null;
   const shown = messages.slice(0, MAX_SHOWN_MESSAGES);
   return (
-    <div className="max-h-64 overflow-y-auto rounded-lg border border-gray-200 bg-white">
-      <ul className="divide-y divide-gray-100 text-xs">
+    <div className="max-h-64 overflow-y-auto rounded-md border border-gray-200 bg-white">
+      <ul className="divide-y divide-gray-100 text-sm">
         {shown.map((entry, index) => (
           <li key={`${entry.row}-${index}`} className="flex gap-2 px-3 py-2">
             {entry.level === 'error'
@@ -90,7 +70,7 @@ const MessageList = ({ messages }: { messages: ReportMessage[] }) => {
         ))}
       </ul>
       {messages.length > MAX_SHOWN_MESSAGES && (
-        <p className="border-t border-gray-100 px-3 py-2 text-xs text-gray-500">
+        <p className="border-t border-gray-100 px-3 py-2 text-sm text-gray-500">
           Showing the first {MAX_SHOWN_MESSAGES} of {messages.length} messages. Download the report to see all of them.
         </p>
       )}
@@ -153,7 +133,7 @@ const BulkProductUpload = ({ brands, categories, onImported }: BulkProductUpload
     setPhase('importing');
     setProgress({ done: 0, total: validation.valid.length });
     try {
-      const outcome = await runBatchedImport(validation.valid, insertProducts, {
+      const outcome = await runBatchedImport(validation.valid, importProducts, {
         batchSize: BULK_IMPORT_LIMITS.batchSize,
         onProgress: (done, total) => setProgress({ done, total }),
       });
@@ -180,16 +160,16 @@ const BulkProductUpload = ({ brands, categories, onImported }: BulkProductUpload
   };
 
   return (
-    <Card className="border-0 shadow-sm">
+    <Card className="border-gray-200 shadow-none">
       <CardHeader>
-        <CardTitle className="flex items-center"><FileSpreadsheet className="mr-2 h-5 w-5 shrink-0" /> Bulk Upload (CSV)</CardTitle>
+        <CardTitle className="flex items-center"><FileSpreadsheet className="mr-2 h-5 w-5 shrink-0" /> Upload a CSV file</CardTitle>
       </CardHeader>
       <CardContent className="min-w-0 space-y-4">
         <Button type="button" variant="outline" className="w-full" onClick={() => downloadCsv('katta-products-template.csv', buildCsvTemplate())}>
-          <Download className="mr-2 h-4 w-4" /> Download CSV Template
+          <Download className="mr-2 h-4 w-4" /> Download the template
         </Button>
 
-        <div className="space-y-2 text-xs text-gray-500">
+        <div className="space-y-2 text-sm text-gray-500">
           <p>
             Required columns: <code className="rounded bg-gray-100 px-1">name</code>, <code className="rounded bg-gray-100 px-1">brand_slug</code>,{' '}
             <code className="rounded bg-gray-100 px-1">category_slug</code> (or <code className="rounded bg-gray-100 px-1">category_id</code>),{' '}
@@ -219,13 +199,13 @@ const BulkProductUpload = ({ brands, categories, onImported }: BulkProductUpload
             <option value="draft">Draft</option>
             <option value="live">Live</option>
           </select>
-          <ul className="mt-1.5 space-y-0.5 text-xs text-gray-500">
+          <ul className="mt-1.5 space-y-0.5 text-sm text-gray-500">
             <li><span className="font-medium text-gray-700">Draft</span> – saved but hidden from the storefront until you switch it to Live.</li>
             <li><span className="font-medium text-gray-700">Live</span> – visible to customers as soon as the import finishes.</li>
           </ul>
         </div>
 
-        <label className={`flex h-24 w-full items-center justify-center rounded-xl border-2 border-dashed border-gray-300 transition-colors ${isBusy ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-gray-50'}`}>
+        <label className={`flex h-24 w-full items-center justify-center rounded-md border-2 border-dashed border-gray-300 transition-colors ${isBusy ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-gray-50'}`}>
           <div className="flex flex-col items-center px-3 text-center">
             {phase === 'reading' ? <Loader2 className="mb-2 h-6 w-6 animate-spin text-primary" /> : <Upload className="mb-2 h-6 w-6 text-gray-400" />}
             <span className="text-sm font-medium text-gray-600">{phase === 'reading' ? 'Checking file...' : file ? 'Choose a different CSV file' : 'Select CSV File'}</span>
@@ -234,12 +214,12 @@ const BulkProductUpload = ({ brands, categories, onImported }: BulkProductUpload
         </label>
 
         {loadError && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 [overflow-wrap:anywhere]">{loadError}</p>
+          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 [overflow-wrap:anywhere]">{loadError}</p>
         )}
 
         {validation && file && phase !== 'done' && (
           <div className="space-y-3">
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-gray-600">
+            <div className="rounded-md bg-gray-100 px-3 py-2 text-sm text-gray-600">
               <p className="font-medium text-gray-800 [overflow-wrap:anywhere]">{file.name}</p>
               {validation.fileErrors.length ? null : (
                 <p className="mt-0.5">
@@ -252,7 +232,7 @@ const BulkProductUpload = ({ brands, categories, onImported }: BulkProductUpload
             </div>
 
             {validation.fileErrors.length > 0 && (
-              <ul className="space-y-1 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+              <ul className="space-y-1 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
                 {validation.fileErrors.map((message) => <li key={message} className="[overflow-wrap:anywhere]">{message}</li>)}
               </ul>
             )}
@@ -262,29 +242,29 @@ const BulkProductUpload = ({ brands, categories, onImported }: BulkProductUpload
             {phase === 'importing' ? (
               <div className="space-y-1.5">
                 <Progress value={progress.total ? (progress.done / progress.total) * 100 : 0} className="h-2" />
-                <p className="flex items-center text-xs text-gray-600">
+                <p className="flex items-center text-sm text-gray-600">
                   <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Importing... {progress.done} of {progress.total}
                 </p>
               </div>
             ) : (
               <div className="flex flex-col gap-2 sm:flex-row">
-                <Button type="button" className="w-full rounded-full sm:flex-1" onClick={handleImport} disabled={!readyCount || isBusy}>
+                <Button type="button" className="w-full sm:flex-1" onClick={handleImport} disabled={!readyCount || isBusy}>
                   Import {readyCount} product{readyCount === 1 ? '' : 's'} as {statusLabel}
                 </Button>
-                <Button type="button" variant="outline" className="w-full rounded-full sm:w-auto" onClick={clearSelection} disabled={isBusy}>
+                <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={clearSelection} disabled={isBusy}>
                   Cancel
                 </Button>
               </div>
             )}
             {!readyCount && !validation.fileErrors.length && (
-              <p className="text-xs text-gray-500">Nothing can be imported yet. Fix the errors above and choose the file again.</p>
+              <p className="text-sm text-gray-500">Nothing can be imported yet. Fix the errors above and choose the file again.</p>
             )}
           </div>
         )}
 
         {report && phase === 'done' && (
           <div className="space-y-3">
-            <div className="flex items-start gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900">
+            <div className="flex items-start gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-900">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
               <p>
                 <span className="font-semibold">Import Complete</span> - Successfully imported: {report.imported}, Failed: {report.failed}, Warnings: {report.warnings}

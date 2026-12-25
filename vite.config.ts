@@ -7,6 +7,8 @@ export default defineConfig(() => ({
   server: {
     host: "::",
     port: 8080,
+    // Our own server (npm run dev inside server/).
+    proxy: { "/api": "http://127.0.0.1:4000", "/media": "http://127.0.0.1:4000" },
   },
   plugins: [dyadComponentTagger(), react()],
   build: {
@@ -24,7 +26,6 @@ export default defineConfig(() => ({
           // Package name = the last node_modules segment (works with pnpm's nested layout).
           const pkg = m[m.length - 1].slice("/node_modules/".length);
           if (["react", "react-dom", "scheduler", "react-router", "react-router-dom", "@remix-run/router", "clsx", "tailwind-merge", "class-variance-authority", "tslib"].includes(pkg)) return "vendor-react";
-          if (pkg === "@supabase/supabase-js" || /^@supabase\/(auth|postgrest|realtime|storage|functions)-js$/.test(pkg) || pkg === "@supabase/node-fetch") return "vendor-supabase";
           if (pkg.startsWith("@tanstack/")) return "vendor-query";
           if (pkg === "recharts" || pkg === "recharts-scale" || pkg === "victory-vendor" || pkg.startsWith("d3-")) return "vendor-charts";
           return undefined;

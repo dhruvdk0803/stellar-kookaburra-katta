@@ -1,62 +1,33 @@
 import { Link } from 'react-router-dom';
-import { MessageCircle, Timer, Truck } from 'lucide-react';
-import { container, focusRing, textLink } from './styles';
+import WhatsAppIcon from '@/components/WhatsAppIcon';
+import { useCategoryTree } from '@/hooks/useCatalog';
+import { whatsappLink } from '@/lib/site';
+import SheetRack from './SheetRack';
 
-const promises = [
-  { icon: Truck, text: 'Free shipping on every order' },
-  { icon: Timer, text: 'Fast delivery across Jaipur' },
-  { icon: MessageCircle, text: 'Help on WhatsApp when you need it' },
-];
+const HomeHero = () => {
+  const { data: tree } = useCategoryTree();
+  const count = tree?.reduce((sum, root) => sum + root.productCount, 0);
 
-const HomeHero = () => (
-  <section aria-labelledby="home-title" className="pt-4 sm:pt-10">
-    <div className={`${container} grid items-center gap-8 lg:grid-cols-12 lg:gap-12`}>
-      <div className="order-2 lg:order-none lg:col-span-5">
-        <h1 id="home-title" className="text-balance text-[2.25rem] font-medium leading-[1.05] sm:text-5xl lg:text-[3.5rem]">
-          Materials and hardware for interiors that last.
+  return (
+    <section aria-labelledby="home-title" className="grid [container-type:inline-size] border-b border-gray-200 lg:h-[min(38rem,calc(100dvh-11.5rem))] lg:min-h-[30rem] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="flex flex-col justify-center px-4 py-9 sm:px-6 lg:py-10 lg:pl-[max(2rem,calc((100cqw-1360px)/2+2rem))] lg:pr-12">
+        <h1 id="home-title" className="display text-[clamp(3rem,13.5vw,4.5rem)] leading-[0.9] lg:text-[clamp(3.5rem,5.6vw,5.5rem)]">
+          Kaam chal raha hai.
         </h1>
-        <p className="mt-5 max-w-md text-pretty text-base leading-7 text-home-muted sm:text-lg sm:leading-8">
-          Laminates, panels, fittings and plumbing for homes and projects, all in one place.
+        <p className="mt-5 max-w-md text-pretty text-lg leading-relaxed text-gray-700 sm:text-xl sm:leading-relaxed">
+          Laminates, louvers, hinges, switches, lights and pipes for the job you’re on.
+          {count ? ` ${count.toLocaleString('en-IN')} products` : ' Everything'} from one shop in Jaipur, with free shipping.
         </p>
-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-          <Link
-            to="/shop"
-            className={`${focusRing} inline-flex h-12 items-center bg-home-accent px-6 text-base font-medium text-white hover:bg-home-ink`}
-          >
-            Shop the collection
-          </Link>
-          <a href="https://wa.me/918005708058?text=Inquiry%20from%20Katta%20Interiors%20website" target="_blank" rel="noreferrer" className={textLink}>
-            Ask us on WhatsApp
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link to="/shop" className="btn btn-signal h-12 px-6 text-lg">Shop materials</Link>
+          <a href={whatsappLink('Hi Katta Interiors, I would like a quote for this material list:')} target="_blank" rel="noopener noreferrer" className="btn btn-line h-12 px-5 text-lg">
+            <WhatsAppIcon />Send a list
           </a>
         </div>
       </div>
-
-      <div className="order-1 lg:order-none lg:col-span-7">
-        <div className="aspect-[3/2] overflow-hidden rounded bg-home-surface sm:aspect-[4/3] lg:max-h-[78vh]">
-          <img
-            src="/images/home/hero-panels.webp"
-            alt="Laminate and panel samples suspended in a softly lit studio"
-            width={1280}
-            height={650}
-            fetchPriority="high"
-            decoding="async"
-            className="h-full w-full object-cover"
-          />
-        </div>
-      </div>
-    </div>
-
-    <div className={`${container} mt-10 sm:mt-14`}>
-      <ul className="grid gap-3 border-y border-home-line py-5 text-[15px] text-home-muted sm:grid-cols-3 sm:gap-6">
-        {promises.map(({ icon: Icon, text }) => (
-          <li key={text} className="flex items-center gap-3">
-            <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-home-accent" strokeWidth={1.5} />
-            {text}
-          </li>
-        ))}
-      </ul>
-    </div>
-  </section>
-);
+      <SheetRack className="h-[23rem] sm:h-[28rem] lg:h-auto" />
+    </section>
+  );
+};
 
 export default HomeHero;

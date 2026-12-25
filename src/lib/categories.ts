@@ -179,3 +179,40 @@ export const filterNonEmptyCategories = <T extends CategoryRow>(
   const totals = countProductsPerCategory(categories, productCategoryIds);
   return categories.filter((cat) => (totals.get(cat.id) || 0) > 0);
 };
+
+export interface CategoryTreeNode {
+  id: string;
+  name: string;
+  slug: string;
+  productCount: number;
+  children: { id: string; name: string; slug: string; productCount: number }[];
+}
+
+/**
+ * Menu structure: each main category with every descendant below it. Brand-only
+ * folders are removed first (productBrowsingCategories), so their children
+ * become main categories. Biggest ranges come first.
+ */
+export const buildCategoryTree = (
+  rows: { id: string; name: string; slug: string; parent_id?: string | null; product_count: number; display_order?: number | null }[],
+): CategoryTreeNode[] => {
+  const visible = productBrowsingCategories(rows);
+  const byId = new Map(visible.map((row) => [row.id, row]));
+  const rootOf = (row: (typeof visible)[number]) => {
+    let current = row;
+    let guard = 0;
+    while (current.parent_id && byId.has(current.parent_id) && guard++ < 20) current = byId.get(current.parent_id)!;
+    return current.id;
+  };
+  const node = (row: (typeof visible)[number]) => ({ id: row.id, name: row.name, slug: row.slug, productCount: row.product_count });
+  const bySize = (a: { productCount: number; name: string }, b: { productCount: number; name: string }) =>
+    b.productCount - a.productCount || a.name.localeCompare(b.name);
+
+  return visible
+    .filter((row) => rootOf(row) === row.id)
+    .map((root) => ({
+      ...node(root),
+      children: visible.filter((row) => row.id !== root.id && rootOf(row) === root.id).map(node).sort(bySize),
+    }))
+    .sort(bySize);
+};

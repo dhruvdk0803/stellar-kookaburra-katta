@@ -1,71 +1,54 @@
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { useHomeCategories } from '@/hooks/useHomeCatalog';
+import ProductImage from '@/components/product/ProductImage';
+import { useHomeCategories } from '@/hooks/useCatalog';
 import { categoryShopUrl } from '@/lib/catalog';
-import { handleImageError } from '@/lib/productImages';
-import SectionHeader from './SectionHeader';
-import { container, focusRing, section, textLink } from './styles';
-
-const zoomOnHover = 'transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100';
-const skeleton = 'animate-pulse rounded bg-home-line/60 motion-reduce:animate-none';
+import SectionHeading from './SectionHeading';
 
 const HomeCategories = () => {
   const { data: categories, isPending, isError } = useHomeCategories();
-
-  // Keep showing loaded data if a background refetch fails; only an empty result falls back.
-  if (!isPending && !categories?.length) {
-    return (
-      <section className={section}>
-        <p className={`${container} text-home-muted`}>
-          {isError ? 'The categories could not be loaded right now.' : 'New categories are on their way.'}{' '}
-          <Link to="/shop" className={textLink}>Browse all products</Link>
-        </p>
-      </section>
-    );
-  }
+  const sorted = categories && [...categories].sort((a, b) => b.productCount - a.productCount);
 
   return (
-    <section aria-labelledby="home-categories" className={section}>
-      <div className={container}>
-        <SectionHeader id="home-categories" title="Shop by category" linkTo="/shop" linkLabel="All products" />
-        <ul aria-busy={isPending} className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-4 xl:grid-cols-5">
+    <section aria-labelledby="home-categories" className="wrap py-12 sm:py-16">
+      <SectionHeading id="home-categories" title="Find it by category" to="/shop" linkLabel="All products" />
+      {!isPending && !sorted?.length ? (
+        <p className="text-gray-700">
+          {isError ? 'Categories could not be loaded right now.' : 'New categories are on their way.'} <Link to="/shop" className="link">Browse all products</Link>
+        </p>
+      ) : (
+        <ul aria-busy={isPending} className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-gray-200 bg-gray-200 sm:grid-cols-3 lg:grid-cols-6">
           {isPending
-            ? Array.from({ length: 8 }, (_, index) => (
-              <li key={index} aria-hidden="true">
-                <div className={`aspect-square ${skeleton}`} />
-                <div className={`mt-4 h-6 w-2/3 ${skeleton}`} />
-                <div className={`mt-1 h-5 w-1/3 ${skeleton}`} />
-              </li>
-            ))
-            : categories.map((category) => (
-              <li key={category.id}>
-                <Link to={categoryShopUrl(category.slug)} className={`${focusRing} group block`}>
-                  <div className="aspect-square overflow-hidden rounded bg-home-tile p-4 sm:p-6">
-                    {category.image ? (
-                      <img
-                        src={category.image}
-                        alt=""
-                        width={400}
-                        height={400}
-                        loading="lazy"
-                        onError={handleImageError}
-                        decoding="async"
-                        className={`h-full w-full object-contain mix-blend-multiply ${zoomOnHover}`}
-                      />
-                    ) : (
-                      <div aria-hidden="true" className="flex h-full items-center justify-center text-5xl font-medium text-home-line">
-                        {category.name.charAt(0)}
-                      </div>
-                    )}
-                  </div>
-                  <h3 className="mt-4 line-clamp-2 break-words text-base font-medium leading-snug underline-offset-4 group-hover:underline">{category.name}</h3>
-                  <p className="mt-1 text-sm tabular-nums text-home-muted">
-                    {category.productCount} {category.productCount === 1 ? 'product' : 'products'}
-                  </p>
+            ? Array.from({ length: 12 }, (_, index) => <li key={index} aria-hidden="true" className="aspect-[4/5] animate-pulse bg-gray-50" />)
+            : sorted!.map((category, index) => (
+              // The first two are the biggest ranges, so they get double tiles on wide screens.
+              <li key={category.id} className={index < 2 ? 'lg:col-span-2' : undefined}>
+                <Link to={categoryShopUrl(category.slug)} className="group flex h-full flex-col bg-white p-4 transition-colors duration-150 hover:bg-gray-50 sm:p-5">
+                  <span className="text-[1.0625rem] font-semibold leading-snug sm:text-lg">{category.name}</span>
+                  <span className="text-sm text-gray-600">{category.productCount} {category.productCount === 1 ? 'product' : 'products'}</span>
+                  <span className="mt-3 block h-28 sm:mt-4 sm:h-36">
+                    {category.image && <ProductImage src={category.image} className="transition-transform duration-300 ease-out group-hover:scale-[1.04]" />}
+                  </span>
                 </Link>
               </li>
             ))}
+          {/* Takes whatever is left of the last row, so the grid never ends on a hole. */}
+          {!isPending && (
+            <li
+              className="[grid-column:span_var(--rest-2)] sm:[grid-column:span_var(--rest-3)] lg:[grid-column:span_var(--rest-6)]"
+              style={{
+                '--rest-2': 2 - (sorted!.length % 2),
+                '--rest-3': 3 - (sorted!.length % 3),
+                '--rest-6': 6 - ((sorted!.length + 2) % 6),
+              } as CSSProperties}
+            >
+              <Link to="/shop" className="flex h-full min-h-20 items-end bg-gray-900 p-4 text-lg font-semibold leading-snug text-white hover:bg-gray-800 sm:p-5">
+                See everything in the shop
+              </Link>
+            </li>
+          )}
         </ul>
-      </div>
+      )}
     </section>
   );
 };

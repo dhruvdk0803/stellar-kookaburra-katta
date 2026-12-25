@@ -1,27 +1,24 @@
-import Navigation from '@/components/Navigation';
-import Footer from '@/components/Footer';
-import HomeHero from '@/components/home/HomeHero';
-import HomeCategories from '@/components/home/HomeCategories';
-import HomeNewArrivals from '@/components/home/HomeNewArrivals';
+import PageShell from '@/components/layout/PageShell';
 import HomeBrands from '@/components/home/HomeBrands';
-import HomeStory from '@/components/home/HomeStory';
+import HomeCategories from '@/components/home/HomeCategories';
+import HomeFacts from '@/components/home/HomeFacts';
+import HomeFinishes from '@/components/home/HomeFinishes';
+import HomeHero from '@/components/home/HomeHero';
+import HomeNewArrivals from '@/components/home/HomeNewArrivals';
+import HomeQuote from '@/components/home/HomeQuote';
 
-// Every catalog section reads live rows, so products, brands and categories
+// Every catalogue section reads live rows, so products, brands and categories
 // added in the admin panel appear here without a code change.
-const Index = () => {
-  return (
-    <div className="min-h-screen bg-white font-poppins">
-      <Navigation />
-      <main id="main" className="home">
-        <HomeHero />
-        <HomeCategories />
-        <HomeBrands />
-        <HomeNewArrivals />
-        <HomeStory />
-      </main>
-      <Footer />
-    </div>
-  );
-};
+const Index = () => (
+  <PageShell>
+    <HomeHero />
+    <HomeCategories />
+    <HomeFinishes />
+    <HomeNewArrivals />
+    <HomeBrands />
+    <HomeQuote />
+    <HomeFacts />
+  </PageShell>
+);
 
 export default Index;
