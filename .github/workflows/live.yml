@@ -1,0 +1,24 @@
+# The server fetches new code by itself (deploy/update.sh). This only watches the
+# live site, and shows a green tick or a red cross next to the commit.
+name: Live site
+on:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: live
+  cancel-in-progress: true
+jobs:
+  live:
+    name: On kattainterior.in
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait until this commit is live
+        run: |
+          for try in $(seq 80); do
+            if curl -fsS -m 10 https://www.kattainterior.in/api/version | grep -q "$GITHUB_SHA"; then echo "Live."; exit 0; fi
+            sleep 10
+          done
+          echo "::error::This commit did not go live. The site still runs the version before it."
+          exit 1

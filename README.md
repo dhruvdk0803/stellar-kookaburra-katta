@@ -1,11 +1,27 @@
 # Katta Interiors
 
+The website of Katta Interiors, live at https://www.kattainterior.in. The website is in `src/`, our own server (API and database) in `server/`. How it all fits together: `docs/backend-plan.md`.
+
+## Putting a change live
+
+Push to `main`. The server picks it up by itself within a few minutes, tests it and puts it live. A green tick next to the commit on GitHub means it is live; a red cross means it wasn't, and the site still runs the version before it.
+
+- Try bigger changes on another branch first. Only `main` goes live.
+- Products, prices, photos and orders are not in here. They are changed in the admin panel.
+- **This repository is public.** Never commit passwords, keys or customer details.
+
 ## Local development
 
 ```bash
-npm install
-npm run dev
+npm install && npm --prefix server install
+npm run server      # the API; copy server/.env.example to server/.env first
+npm run dev         # the website
+node --test tests/*.test.mjs && npm --prefix server test
 ```
+
+# The old Supabase setup
+
+Everything below describes the backend used before December 2026. The live site doesn't use it any more.
 
 ## Razorpay payment setup
 

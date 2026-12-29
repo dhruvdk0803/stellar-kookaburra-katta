@@ -1,0 +1,11 @@
+[Unit]
+Description=Put Katta's newest GitHub code live
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/katta/update.sh
+TimeoutStartSec=20min
+Nice=10
