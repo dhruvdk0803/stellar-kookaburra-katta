@@ -8,6 +8,8 @@ interface PaymentMethodSelectorProps {
   value: PaymentMethod;
   onChange: (value: PaymentMethod) => void;
   labelledBy: string;
+  /** Which methods the shop can take right now. */
+  available: readonly PaymentMethod[];
   disabled?: boolean;
   className?: string;
 }
@@ -20,7 +22,7 @@ const OPTIONS: { value: PaymentMethod; title: string; description: string; icon:
 const isPaymentMethod = (value: string): value is PaymentMethod => OPTIONS.some((option) => option.value === value);
 
 /** Two-card radio group (arrow keys move between options). There is deliberately no cash option. */
-const PaymentMethodSelector = ({ value, onChange, labelledBy, disabled = false, className }: PaymentMethodSelectorProps) => {
+const PaymentMethodSelector = ({ value, onChange, labelledBy, available, disabled = false, className }: PaymentMethodSelectorProps) => {
   const baseId = useId();
   return (
     <RadioGroup
@@ -30,7 +32,7 @@ const PaymentMethodSelector = ({ value, onChange, labelledBy, disabled = false, 
       aria-labelledby={labelledBy}
       className={cn('grid gap-3 sm:grid-cols-2', className)}
     >
-      {OPTIONS.map(({ value: option, title, description, icon: Icon }) => {
+      {OPTIONS.filter((option) => available.includes(option.value)).map(({ value: option, title, description, icon: Icon }) => {
         const id = `${baseId}-${option}`;
         return (
           <label

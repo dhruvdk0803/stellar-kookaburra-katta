@@ -15,7 +15,8 @@ export interface Context {
   catalog: CatalogCache;
   razorpay: Razorpay | null;
   ownerAlert: SendOwnerAlert | null;
-  mail: SendMail;
+  /** null when the real shop has no mailbox yet. */
+  mail: SendMail | null;
   google: Google | null;
 }
 

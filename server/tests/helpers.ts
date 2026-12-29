@@ -1,4 +1,6 @@
-// Every test file gets its own empty database, made from one prepared copy.
+// Every test file works in its own empty section (schema) of the test database.
+// Whole databases would be cleaner still, but creating and dropping one makes
+// PostgreSQL flush everything to disk, which takes minutes on a hard drive.
 import { createHmac, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -22,13 +24,26 @@ export const PASSWORD = 'correct horse battery';
 // Cheap settings, so tests don't spend their time hashing.
 const PASSWORD_HASH = await hashPassword(PASSWORD, 1024);
 
+const ensureTestDatabase = async () => {
+  const url = new URL(base);
+  const database = url.pathname.slice(1);
+  // Test files start together, so only a name made for tests is ever touched, and only created once.
+  if (!database.endsWith('_test')) throw new Error('TEST_DATABASE_URL must name a database ending in _test.');
+  url.pathname = '/postgres';
+  const client = new pg.Client({ connectionString: url.href });
+  await client.connect();
+  try {
+    await client.query('SELECT pg_advisory_lock(724003)');
+    if (!(await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [database])).rowCount) await client.query(`CREATE DATABASE ${pg.escapeIdentifier(database)} TEMPLATE template0`);
+  } finally { await client.end(); }
+};
+
 export const startShop = async (options: { razorpay?: boolean } = {}) => {
   const name = `katta_test_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
-  const url = new URL(base); url.pathname = `/${name}`;
-  const adminUrl = new URL(base); adminUrl.pathname = '/postgres';
-  const onServer = async (sql: string) => { const client = new pg.Client({ connectionString: adminUrl.href }); await client.connect(); try { await client.query(sql); } finally { await client.end(); } };
-  await onServer(`CREATE DATABASE ${name} TEMPLATE template0`);
-  const db = createDb(url.href);
+  await ensureTestDatabase();
+  // Not waiting for the disk is fine for throwaway data; locking and rules behave the same.
+  const db = createDb(base, `-c search_path=${name} -c synchronous_commit=off`);
+  await db.query(`CREATE SCHEMA ${name}`);
   await migrate(db);
   const dataDir = await mkdtemp(path.join(os.tmpdir(), 'katta-test-'));
 
@@ -37,7 +52,7 @@ export const startShop = async (options: { razorpay?: boolean } = {}) => {
   const gateway = { orders: new Map<string, GatewayOrder>(), payments: new Map<string, GatewayPayment>(), failNext: false, alertFails: false };
   const sign = (payload: string, secret: string) => createHmac('sha256', secret).update(payload).digest('hex');
   const context: Context = {
-    config: loadConfig({ NODE_ENV: 'test', DATABASE_URL: url.href, PUBLIC_URL: ORIGIN, DATA_DIR: dataDir, WEB_DIR: path.join(dataDir, 'web') }),
+    config: loadConfig({ NODE_ENV: 'test', DATABASE_URL: base, PUBLIC_URL: ORIGIN, DATA_DIR: dataDir, WEB_DIR: path.join(dataDir, 'web') }),
     db,
     catalog: createCatalogCache(),
     razorpay: options.razorpay === false ? null : {
@@ -100,7 +115,7 @@ export const startShop = async (options: { razorpay?: boolean } = {}) => {
     const subtotal = items.reduce((sum, item) => sum + Math.round(item.price * 100) * item.quantity, 0);
     return { items: lines, expected_total_paise: subtotal - Math.round(subtotal * Math.round(data.percent * 100) / 10_000), address: 'Test Person, Shop 12, MI Road, Jaipur 302001', phone: '9900000000', ...extra };
   };
-  const stop = async () => { await app.close(); await db.close(); await onServer(`DROP DATABASE ${name} WITH (FORCE)`); await rm(dataDir, { recursive: true, force: true }); };
+  const stop = async () => { await app.close(); await db.query(`DROP SCHEMA ${name} CASCADE`); await db.close(); await rm(dataDir, { recursive: true, force: true }); };
   return { app, db, context, mails, alerts, gateway, sign, browser, signedIn, addUser, addProduct, stockOf, checkoutBody, brandId, categoryId, dataDir, stop };
 };
 export type Shop = Awaited<ReturnType<typeof startShop>>;

@@ -12,10 +12,10 @@ import HomeQuote from '@/components/home/HomeQuote';
 const Index = () => (
   <PageShell>
     <HomeHero />
-    <HomeCategories />
-    <HomeFinishes />
-    <HomeNewArrivals />
     <HomeBrands />
+    <HomeCategories />
+    <HomeNewArrivals />
+    <HomeFinishes />
     <HomeQuote />
     <HomeFacts />
   </PageShell>

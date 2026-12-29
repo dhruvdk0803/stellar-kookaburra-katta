@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Heart, Share2, ShoppingCart } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchProduct, fetchRelatedProducts, type Product } from '@/api/catalog';
 import PageShell from '@/components/layout/PageShell';
+import ProductImage from '@/components/product/ProductImage';
 import ProductGallery from '@/components/product/ProductGallery';
 import ProductGrid from '@/components/product/ProductGrid';
 import ProductReviews, { averageRating, Stars, useReviews } from '@/components/product/ProductReviews';
 import QuantityStepper from '@/components/product/QuantityStepper';
 import WhatsAppIcon from '@/components/WhatsAppIcon';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
+import { useHistoryState } from '@/hooks/useHistoryState';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { brandShopUrl, categoryShopUrl } from '@/lib/catalog';
 import { productCategoryLabel } from '@/lib/categories';
@@ -21,22 +24,38 @@ import { getProductPolicies } from '@/lib/policies';
 import { getProductImages, getVariantDisplayImage } from '@/lib/productImages';
 import { displayProductName } from '@/lib/productName';
 import { shareProduct } from '@/lib/share';
-import { whatsappLink } from '@/lib/site';
+import { SITE_ORIGIN, whatsappLink } from '@/lib/site';
 import { buildFallbackSpecs, getCustomerFacingSpecs } from '@/lib/specs';
 import { cn } from '@/lib/utils';
 
 const VARIANT_LABELS: Record<string, string> = { size: 'Size', color: 'Colour', colour: 'Colour', finish: 'Finish' };
 const LOW_STOCK = 10;
 
-const LoadingProduct = () => (
-  <div className="wrap grid gap-8 py-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14" aria-busy="true" aria-label="Loading product">
-    <div className="shimmer aspect-square" />
-    <div className="space-y-4 lg:pt-8"><div className="shimmer h-5 w-1/4" /><div className="shimmer h-12 w-4/5" /><div className="shimmer h-10 w-1/3" /><div className="shimmer h-28" /><div className="shimmer h-12" /></div>
+/** What the card that was clicked already showed. */
+interface KnownProduct { name: string; image: string; price: number | null }
+
+const LoadingProduct = ({ known }: { known?: KnownProduct }) => (
+  <div className="wrap pb-10 pt-5 sm:pt-7" aria-busy="true" aria-label="Loading product">
+    <div className="mb-4 h-5" />
+    <div className="grid gap-7 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14">
+      {known ? <div className="aspect-square rounded-md bg-tile p-6 sm:p-10"><ProductImage src={known.image} eager /></div> : <div className="shimmer aspect-square" />}
+      <div className="space-y-4">
+        {known ? (
+          <>
+            <div className="h-5" />
+            <h1 className="title text-[1.75rem] [overflow-wrap:anywhere] sm:text-4xl">{known.name}</h1>
+            {known.price !== null && <p className="pt-1 text-[2rem] font-bold leading-none sm:text-4xl">₹{formatRupees(known.price)}</p>}
+          </>
+        ) : <><div className="shimmer h-5 w-1/4" /><div className="shimmer h-12 w-4/5" /><div className="shimmer h-10 w-1/3" /></>}
+        <div className="shimmer h-28" /><div className="shimmer h-12" />
+      </div>
+    </div>
   </div>
 );
 
 const ProductView = ({ product }: { product: Product }) => {
   const navigate = useNavigate();
+  const { onlinePayment } = useAuth();
   const { addToCart, cart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { data: reviews = [] } = useReviews(product.id);
@@ -49,9 +68,9 @@ const ProductView = ({ product }: { product: Product }) => {
 
   const variants = Array.isArray(product.variants) ? product.variants : [];
   const images = getProductImages(product);
-  const [variantIndex, setVariantIndex] = useState(() => Math.max(0, variants.findIndex((variant) => variant.is_default)));
+  const [variantIndex, setVariantIndex] = useHistoryState('option', Math.max(0, variants.findIndex((variant) => variant.is_default)));
   // The gallery opens on the catalogue photo; an option's own photo appears once that option is chosen.
-  const [image, setImage] = useState(images[0]);
+  const [image, setImage] = useHistoryState('photo', images[0]);
   const [quantity, setQuantity] = useState(1);
 
   const variant = variants[variantIndex];
@@ -73,7 +92,7 @@ const ProductView = ({ product }: { product: Product }) => {
   const savedSpecs = getCustomerFacingSpecs(product.specs);
   const specs = savedSpecs.length ? savedSpecs : buildFallbackSpecs({ brandName: product.brands?.name, categoryName, variants });
   const policies = getProductPolicies(product);
-  const question = whatsappLink(`Hi Katta Interiors, I have a question about ${product.name}${hasChoice ? ` (${variant?.label})` : ''}: ${window.location.origin}/product/${product.id}`);
+  const question = whatsappLink(`Hi Katta Interiors, I have a question about ${product.name}${hasChoice ? ` (${variant?.label})` : ''}: ${SITE_ORIGIN}/product/${product.id}`);
 
   const add = () => {
     addToCart(
@@ -187,7 +206,7 @@ const ProductView = ({ product }: { product: Product }) => {
                 <AccordionTrigger className="py-4 text-xl font-semibold hover:no-underline">Delivery and payment</AccordionTrigger>
                 <AccordionContent className="space-y-3 pb-5 text-base leading-relaxed text-gray-700">
                   <p>Shipping is free. In Jaipur we try to deliver available items in under 2 hours; this is an aim, not a guarantee. We’ll confirm arrangements for other places and oversized items.</p>
-                  <p>Pay online, or choose UPI on Delivery. <Link to="/shipping" className="link">Shipping policy</Link></p>
+                  <p>{onlinePayment ? 'Pay online, or choose UPI on Delivery.' : 'Pay by UPI when it arrives.'} <Link to="/shipping" className="link">Shipping policy</Link></p>
                 </AccordionContent>
               </AccordionItem>
               <AccordionItem value="returns" className="border-gray-200">
@@ -219,12 +238,12 @@ const ProductView = ({ product }: { product: Product }) => {
 
 const ProductDetail = () => {
   const { id = '' } = useParams<{ id: string }>();
+  const { known } = (useLocation().state ?? {}) as { known?: KnownProduct };
   const { data: product, isPending, isError, refetch } = useQuery({ queryKey: ['product', id], queryFn: () => fetchProduct(id), staleTime: 30_000 });
-  useEffect(() => { window.scrollTo(0, 0); }, [id]);
 
   // Remount per product so option, photo and quantity always start fresh.
   if (product) return <ProductView key={product.id} product={product} />;
-  if (isPending) return <PageShell title="Loading"><LoadingProduct /></PageShell>;
+  if (isPending) return <PageShell title={known?.name ?? 'Loading'}><LoadingProduct known={known} /></PageShell>;
   return (
     <PageShell title="Product not found">
       <div className="wrap py-20">

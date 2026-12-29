@@ -2,7 +2,7 @@
 
 Goal: the shop, admin panel, login, images and payments run on Katta's own Node server and PostgreSQL database. We build and test everything on this computer first. The live site keeps running on Supabase until the switch.
 
-**Status, 26 December 2026:** steps 1 to 5 are built and tested on this computer. Still to do: Razorpay test keys, Google sign-in, a mailbox, steps 6 to 8.
+**Status, 26 December 2026:** steps 1 to 5 are built and tested on this computer. Step 6 is done, Havells photos included. Still to do: Razorpay test keys, Google sign-in, a mailbox, steps 7 and 8.
 
 **Do not merge the `redesign-ui` branch into `main` before the switch.** `main` feeds the live site, which has no Node server yet, so the new website would find no products there.
 
@@ -103,8 +103,63 @@ Each step ends with something you can open and try.
 
 - **Customers keep their passwords.** Supabase stores them as standard bcrypt hashes, which our server can check. Everyone signs in once more after the switch.
 - **Google customers** are matched by their Google account and keep their orders.
-- **Images:** 323 files, about 280 MB, are in Supabase storage. Another 3,634, about 250 MB, load from havells.com. Sizes are estimates from samples.
+- **Images** are files in one folder; the database stores only their addresses. See "Images" below. Moving them to the server means copying that folder.
 - **Switch day:** pause orders briefly, take a final backup, load it, compare, then point the website and the Razorpay webhook at the new server. Supabase stays untouched as the way back.
+
+## Images
+
+```
+server/.data/media/
+  products/<main category>/<subcategory>/<product>/01-1a2b3c4d.webp
+  products/<main category>/<subcategory>/_shared/     photos used by several products
+  categories/<category>-1a2b3c4d.webp
+  brands/<brand>-1a2b3c4d.webp
+  index.json                                          which original each file came from
+server/.data/originals/                               untouched originals, for safety
+```
+
+- Each photo has a small copy next to it (`.thumb.webp`) for cards and lists.
+- Photos uploaded in Admin go into the product's own folder when it is saved.
+- Moving a product to another category later does not move its photos, so old links keep working.
+- `npm --prefix server run images` copies anything still on Supabase or in the website folder. Run it again after loading the real backup: photos already copied are not downloaded twice, only the links are updated.
+- Havells photos: the owner confirmed the distributor's permission on 26 December 2026 (keep that permission in writing). To fetch new ones: `npm --prefix server run images -- --also=havells.com`
+- `server/.data` is not in Git. It has to be backed up together with the database.
+
+## The server
+
+Katta runs on the owner's Hetzner server in `/opt/katta`, as its own Docker project beside Scenox Vault. The files come from `deploy/`.
+
+| Part | What it is |
+|---|---|
+| `katta-app` | Website and API. Runs without admin rights, read-only except for the photos |
+| `katta-db` | PostgreSQL 17, reachable only by `katta-app` |
+| `/opt/katta/.env` | Passwords and keys, readable by root only. After a change: `docker compose up -d` |
+| `/opt/katta/data/media` | Photos |
+| `/opt/katta/backups` | Every night at 2:30 India time: database (14 days) and photos. Same disk, so also keep a copy elsewhere |
+
+**Scenox Vault's gateway.** Its Caddy container answers all web traffic. `gateway.sh` lets it reach Katta without changing any Scenox Vault file: it adds Katta's sites from `katta.caddy` to the running settings. A timer checks every 30 seconds and adds them again if the gateway was restarted. Each domain name gets its real certificate by itself once it points to the server.
+
+- **Update Katta: push to `main` on GitHub.** `update.sh` looks every minute, runs the type check and the website's tests, builds, makes a backup, switches over and checks the live site. If any of it fails, the version before stays or comes back. It takes a few minutes; GitHub shows a green tick or a red cross next to the commit.
+- What happened: `journalctl -u katta-update -n 40`. Try the same commit again: `rm /opt/katta/.last-commit`.
+- Go back by hand: set an older `KATTA_VERSION` in `.env` (list: `docker image ls katta-app`), then `docker compose up -d`. It stays until the next push. The last few versions are kept.
+- Going back does not undo a database change, so a new migration must also work with the version before it.
+- Pause updates: `systemctl stop katta-update.timer`. Files in `deploy/` are installed by hand; pushing does not change them on the server.
+- Open tabs move to a new version by themselves when the visitor opens another page (`src/components/UpdateManager.tsx`). Tabs opened before 26 December 2026, 17:16, need one refresh.
+- Make someone an admin: they register on the website, then `/opt/katta/make-admin.sh their@email`.
+- Restore a backup: the command is at the top of `backup.sh`.
+- Remove Katta completely: stop the two timers, reload the gateway with its own `/etc/caddy/Caddyfile`, disconnect it from `katta_edge`, then `docker compose down`.
+
+Until a mailbox is set in `.env`, customers can register without confirming their email and can't reset a password themselves. Until Razorpay keys are set, only UPI on Delivery is offered.
+
+## Speed
+
+- **Finished pages.** `server/src/pages.ts` draws the home, shop, product, ideas and text pages with the website's own code (`src/entry-server.tsx`) and puts the data and styles inside. The browser takes over from there (`src/lib/serverPage.ts`). Cart, checkout, account and admin are drawn in the browser. If drawing fails, the visitor gets the page that draws itself, and the server log says why.
+- A drawn page is kept for up to a minute, and thrown away at once when something is changed in Admin.
+- Pages also carry a title, summary and photo for Google and for links shared on WhatsApp.
+- **Shop.** It opens with its first 24 products. The whole list follows in a small form (`src/lib/catalogList.ts`) when the page is quiet.
+- **Fonts.** `python scripts/make-fonts.py` cuts Anek Latin to the characters and weights used. Run it again after using a new character or weight.
+- `npm run build` builds the website, the server's copy of it (`dist-server`) and compressed files.
+- What only the browser knows (cart, wishlist, place on the page) must be added after `afterHandover`, or the page is drawn twice.
 
 ## Needed on this computer
 
@@ -122,6 +177,5 @@ PostgreSQL would be unpacked on drive D in `D:\katta-postgres`, outside the repo
 | Razorpay **test** keys, typed by the owner into a private file | 4 |
 | A mailbox for sending reset and confirmation emails | 3 (emails are only written to a local file until then) |
 | Google sign-in client details | 3 (Google button hidden until then) |
-| Permission from Havells, or your distributor, to host their photos | 6 |
 | A full Supabase backup, made by the owner so the password stays private | 7 |
 | The server | 8 |

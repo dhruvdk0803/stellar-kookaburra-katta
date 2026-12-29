@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { serverHead } from '@/lib/serverPage';
 import { cn } from '@/lib/utils';
 import WhatsAppButton from '@/components/WhatsAppButton';
 import Footer from './Footer';
@@ -18,9 +19,9 @@ const SITE_TITLE = 'Katta Interiors | Interior and construction materials, Jaipu
 
 /** Header, footer and phone navigation shared by every storefront page. */
 const PageShell = ({ title, children, className, phoneBar }: PageShellProps) => {
-  useEffect(() => {
-    document.title = title ? `${title} | Katta Interiors` : SITE_TITLE;
-  }, [title]);
+  const pageTitle = title ? `${title} | Katta Interiors` : SITE_TITLE;
+  if (typeof document === 'undefined') serverHead.title = pageTitle;
+  useEffect(() => { document.title = pageTitle; }, [pageTitle]);
 
   return (
     <div className="flex min-h-dvh flex-col bg-white">

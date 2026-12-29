@@ -1,30 +1,10 @@
 /** Everything the shop reads about products. Pages never call the server directly. */
 import type { Brand } from '@/lib/catalog';
 import type { HomeCategoryRow, HomeProductRow } from '@/lib/homeCatalog';
+import type { ProductList, ProductSummary, ProductVariant, ShopStart } from '@/lib/catalogList';
 import { api, ApiError } from './client';
 
-export interface ProductVariant {
-  label: string;
-  price: number;
-  image?: string;
-  is_default?: boolean;
-  type?: string;
-}
-
-/** The columns a product list needs. */
-export interface ProductSummary {
-  id: string;
-  name: string;
-  price: number;
-  image_url?: string | null;
-  images?: string[] | null;
-  category_id?: string | null;
-  created_at: string;
-  stock?: number | null;
-  variants?: ProductVariant[] | null;
-  categories?: { id: string; name: string; slug: string; parent_id?: string | null } | null;
-  brands?: { name: string; slug: string } | null;
-}
+export type { ProductSummary, ProductVariant };
 
 export interface Product extends ProductSummary {
   description?: string | null;
@@ -51,8 +31,10 @@ export interface Review {
   created_at: string;
 }
 
-/** The whole live catalogue. */
-export const fetchCatalog = () => api<ProductSummary[]>('/catalog');
+/** The whole live catalogue, in its small form. */
+export const fetchCatalog = () => api<ProductList>('/catalog/list');
+/** The first products of a shop page, with its filters. `query` is the page's own address query. */
+export const fetchShopStart = (query: string) => api<ShopStart>(`/shop${query ? `?${query}` : ''}`);
 export const fetchCategories = () => api<Category[]>('/categories');
 /** Categories that currently hold products, with counts and a cover photo. */
 export const fetchCategoryCards = () => api<HomeCategoryRow[]>('/categories/cards');

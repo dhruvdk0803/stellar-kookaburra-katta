@@ -89,14 +89,12 @@ export const createOwnerAlert = (config: Config): SendOwnerAlert | null => {
 export interface Mail { to: string; subject: string; text: string }
 export type SendMail = (mail: Mail) => Promise<void>;
 
-export const createMailer = (config: Config): SendMail => {
+export const createMailer = (config: Config): SendMail | null => {
   if (config.SMTP_URL) {
     const transport = nodemailer.createTransport(config.SMTP_URL);
     return async (mail) => { await transport.sendMail({ from: config.MAIL_FROM, ...mail }); };
   }
-  if (config.NODE_ENV === 'production') {
-    return async () => { throw new Error('Email is not set up: SMTP_URL is empty.'); };
-  }
+  if (config.NODE_ENV === 'production') return null;
   // No mailbox yet: keep each email as a file so links can still be opened.
   const outbox = path.join(config.DATA_DIR, 'outbox');
   return async (mail) => {

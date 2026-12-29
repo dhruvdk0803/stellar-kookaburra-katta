@@ -26,3 +26,4 @@ dist-ssr
 
 # Local credential drop for scripts/setup-razorpay.sh — never commit
 .razorpay.env
+dist-server

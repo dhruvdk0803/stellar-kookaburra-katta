@@ -5,7 +5,7 @@ import { validateRandomDiscountInput } from '../../../src/lib/randomDiscountForm
 import { read, requireAdmin, requireUser, type Routes } from '../context.ts';
 import { one, type Queryable } from '../db.ts';
 import { fromDatabase, HttpError, notFound } from '../errors.ts';
-import { MAX_IMAGE_BYTES, MEDIA_FOLDERS, saveImage } from '../media.ts';
+import { fileProductImages, fileSingleImage, MAX_IMAGE_BYTES, MEDIA_FOLDERS, saveUpload } from '../media.ts';
 
 const Id = z.object({ id: z.uuid() });
 const twoDecimals = (value: number) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
@@ -75,12 +75,19 @@ export const adminRoutes: Routes = async (app, { db, catalog, config }) => {
 
   app.post('/products', async (request, reply) => {
     const input = read(Product, request.body);
-    return reply.code(201).send({ id: await change(request, 'product.create', null, { name: input.name, price: input.price }, (client) => insert(client, 'products', input)) });
+    return reply.code(201).send({ id: await change(request, 'product.create', null, { name: input.name, price: input.price }, async (client) => {
+      const id = await insert(client, 'products', input);
+      await fileProductImages(client, config.DATA_DIR, id);
+      return id;
+    }) });
   });
   app.put('/products/:id', async (request) => {
     const id = idOf(request);
     const input = read(Product, request.body);
-    await change(request, 'product.update', id, { name: input.name, price: input.price, stock: input.stock, is_active: input.is_active }, (client) => update(client, 'products', id, input, 'This product'));
+    await change(request, 'product.update', id, { name: input.name, price: input.price, stock: input.stock, is_active: input.is_active }, async (client) => {
+      await update(client, 'products', id, input, 'This product');
+      await fileProductImages(client, config.DATA_DIR, id);
+    });
     return { id };
   });
   app.patch('/products/:id/live', async (request) => {
@@ -121,7 +128,11 @@ export const adminRoutes: Routes = async (app, { db, catalog, config }) => {
 
   app.post('/categories', async (request, reply) => {
     const input = read(Category, request.body);
-    return reply.code(201).send({ id: await change(request, 'category.create', null, input, (client) => insert(client, 'categories', input)) });
+    return reply.code(201).send({ id: await change(request, 'category.create', null, input, async (client) => {
+      const id = await insert(client, 'categories', input);
+      await fileSingleImage(client, config.DATA_DIR, 'categories', id);
+      return id;
+    }) });
   });
   app.put('/categories/:id', async (request) => {
     const id = idOf(request);
@@ -137,6 +148,7 @@ export const adminRoutes: Routes = async (app, { db, catalog, config }) => {
         if (loop) throw new HttpError(400, 'A category can’t sit under itself or one of its own subcategories.');
       }
       await update(client, 'categories', id, input, 'This category');
+      await fileSingleImage(client, config.DATA_DIR, 'categories', id);
     });
     return { id };
   });
@@ -152,12 +164,19 @@ export const adminRoutes: Routes = async (app, { db, catalog, config }) => {
   app.get('/brands', async () => (await db.query('SELECT * FROM brands ORDER BY display_order, name')).rows);
   app.post('/brands', async (request, reply) => {
     const input = read(Brand, request.body);
-    return reply.code(201).send({ id: await change(request, 'brand.create', null, input, (client) => insert(client, 'brands', input)) });
+    return reply.code(201).send({ id: await change(request, 'brand.create', null, input, async (client) => {
+      const id = await insert(client, 'brands', input);
+      await fileSingleImage(client, config.DATA_DIR, 'brands', id);
+      return id;
+    }) });
   });
   app.put('/brands/:id', async (request) => {
     const id = idOf(request);
     const input = read(Brand, request.body);
-    await change(request, 'brand.update', id, input, (client) => update(client, 'brands', id, input, 'This brand'));
+    await change(request, 'brand.update', id, input, async (client) => {
+      await update(client, 'brands', id, input, 'This brand');
+      await fileSingleImage(client, config.DATA_DIR, 'brands', id);
+    });
     return { id };
   });
   app.delete('/brands/:id', async (request) => {
@@ -203,6 +222,6 @@ export const adminRoutes: Routes = async (app, { db, catalog, config }) => {
     const file = await request.file();
     if (!file) throw new HttpError(400, 'Choose an image first.');
     const bytes = await file.toBuffer().catch(() => { throw new HttpError(413, 'The image must be smaller than 10 MB.'); });
-    return reply.code(201).send({ url: await saveImage(db, config.DATA_DIR, folder, bytes) });
+    return reply.code(201).send({ url: await saveUpload(db, config.DATA_DIR, folder, bytes) });
   });
 };

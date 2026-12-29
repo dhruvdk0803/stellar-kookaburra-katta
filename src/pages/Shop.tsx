@@ -1,48 +1,64 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X } from 'lucide-react';
 import PageShell from '@/components/layout/PageShell';
 import ProductGrid from '@/components/product/ProductGrid';
+import ShopBanner from '@/components/shop/ShopBanner';
 import ShopFilters from '@/components/shop/ShopFilters';
 import WhatsAppIcon from '@/components/WhatsAppIcon';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { useCatalog, useCategories } from '@/hooks/useCatalog';
+import { useCatalog, useCategories, useShopStart } from '@/hooks/useCatalog';
+import { useHistoryState } from '@/hooks/useHistoryState';
 import { categoryShopUrl } from '@/lib/catalog';
+import { SHOP_PAGE_SIZE as PAGE_SIZE } from '@/lib/catalogList';
 import { productCategoryLabel } from '@/lib/categories';
+import { departmentFor } from '@/lib/departments';
 import { categoryDisplayName } from '@/lib/homeCatalog';
 import { formatRupees } from '@/lib/money';
 import { applyShopFilters, filtersFromParams, filtersToParams, includesFacet, SORT_LABELS, type ShopFilterState, type SortKey } from '@/lib/shopFilters';
 import { whatsappLink } from '@/lib/site';
 import { cn } from '@/lib/utils';
-
-const PAGE_SIZE = 24;
+import { whenQuiet } from '@/lib/whenQuiet';
 
 const Shop = () => {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const filters = useMemo(() => filtersFromParams(new URLSearchParams(query)), [query]);
-  const catalog = useCatalog();
   const categoryQuery = useCategories();
-  const [visible, setVisible] = useState(PAGE_SIZE);
-  useEffect(() => setVisible(PAGE_SIZE), [query]);
+  // Starts again for every new filter, and is as it was after Back.
+  const [visible, setVisible] = useHistoryState('visible', PAGE_SIZE);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
-  const loading = catalog.isPending || categoryQuery.isPending;
-  const failed = !catalog.data && catalog.isError;
-  const view = useMemo(
-    () => applyShopFilters(catalog.data ?? [], categoryQuery.data ?? [], filters),
-    [catalog.data, categoryQuery.data, filters],
-  );
-  const total = view.results.length;
+  // The page opens with its first products. The whole catalogue follows once things
+  // are quiet, or as soon as more of it is needed, and then filters answer at once.
+  const [wantAll, setWantAll] = useState(false);
+  useEffect(() => whenQuiet(() => setWantAll(true)), []);
+  const catalog = useCatalog(wantAll || visible > PAGE_SIZE);
+  const startQuery = useMemo(() => filtersToParams(filters).toString(), [filters]);
+  const start = useShopStart(startQuery, !catalog.data);
 
-  const update = (patch: Partial<ShopFilterState>) => setParams(filtersToParams({ ...filters, ...patch }), { preventScrollReset: true });
-  const clearAll = () => setParams(filtersToParams({ ...filters, category: [], brand: [], min: null, max: null, search: '' }));
+  const loading = categoryQuery.isPending || (!catalog.data && !start.data);
+  const failed = loading && (categoryQuery.isError || (start.isError && !catalog.isFetching));
+  const view = useMemo(() => {
+    if (!catalog.data) return start.data ?? { results: [], total: 0, categories: [], brands: [] };
+    const all = applyShopFilters(catalog.data, categoryQuery.data ?? [], filters);
+    return { ...all, total: all.results.length };
+  }, [catalog.data, start.data, categoryQuery.data, filters]);
+  const { total } = view;
+
+  const update = (patch: Partial<ShopFilterState>) => {
+    // Someone far down the list would otherwise be left below a shorter one.
+    if ((resultsRef.current?.getBoundingClientRect().top ?? 0) < 0) resultsRef.current?.scrollIntoView();
+    setParams(filtersToParams({ ...filters, ...patch }), { state: { keepScroll: true } });
+  };
+  const clearAll = () => update({ category: [], brand: [], min: null, max: null, search: '' });
 
   const findCategory = (value: string) => categoryQuery.data?.find((row) => includesFacet([value], row.slug) || includesFacet([value], row.name));
   const categoryName = (value: string) => {
     const row = findCategory(value);
     return row ? categoryDisplayName(row.slug, productCategoryLabel(row.name) || row.name) : value;
   };
-  const brandName = (slug: string) => catalog.data?.find((product) => includesFacet([slug], product.brands?.slug ?? ''))?.brands?.name ?? slug;
+  const brandName = (slug: string) => view.brands.find((brand) => includesFacet([slug], brand.slug))?.name ?? slug;
 
   // One category or one brand alone makes a proper landing title.
   const single = filters.category.length === 1 ? findCategory(filters.category[0]) : undefined;
@@ -69,23 +85,30 @@ const Shop = () => {
       : []),
   ];
   const filterPanel = <ShopFilters filters={filters} onChange={update} categories={view.categories} brands={view.brands} />;
+  // How many match is useful after a search or a second filter. The size of the shop is not for customers.
+  const narrowed = Boolean(filters.search) || chips.length > 1;
   const countLabel = `${total.toLocaleString('en-IN')} ${total === 1 ? 'product' : 'products'}`;
 
   return (
     <PageShell title={heading}>
-      <div className="wrap pb-16 pt-5 sm:pt-7">
-        <nav aria-label="Breadcrumb" className="text-sm text-gray-600">
-          <ol className="flex flex-wrap items-center gap-x-2">
-            <li><Link to="/" className="hover:text-gray-900 hover:underline">Home</Link></li>
-            <li className="flex gap-2 before:content-['/']">{chips.length ? <Link to="/shop" className="hover:text-gray-900 hover:underline">Shop</Link> : 'Shop'}</li>
-            {parent && <li className="flex gap-2 before:content-['/']"><Link to={categoryShopUrl(parent.slug)} className="hover:text-gray-900 hover:underline">{categoryName(parent.slug)}</Link></li>}
-          </ol>
-        </nav>
-
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-          <h1 className="title text-[2rem] [overflow-wrap:anywhere] sm:text-[2.75rem]">{heading}</h1>
+      <ShopBanner
+        title={heading}
+        photo={single ? departmentFor(single.slug, categoryQuery.data).photo : undefined}
+        count={loading || failed || !narrowed ? '' : countLabel}
+        links={subcategories.map((row) => ({ id: row.id, label: row.name, to: `/shop?${filtersToParams({ ...filters, category: [row.slug] })}` }))}
+        breadcrumb={(
+          <nav aria-label="Breadcrumb" className="text-sm">
+            <ol className="flex flex-wrap items-center gap-x-2">
+              <li><Link to="/" className="hover:underline">Home</Link></li>
+              <li className="flex gap-2 before:content-['/']">{chips.length ? <Link to="/shop" className="hover:underline">Shop</Link> : 'Shop'}</li>
+              {parent && <li className="flex gap-2 before:content-['/']"><Link to={categoryShopUrl(parent.slug)} className="hover:underline">{categoryName(parent.slug)}</Link></li>}
+            </ol>
+          </nav>
+        )}
+      />
+      <div ref={resultsRef} className="wrap pb-16 pt-5 sm:pt-7">
+        <div className="relative z-10 flex justify-end lg:ml-auto lg:w-fit">
           <div className="flex w-full items-center gap-2.5 sm:w-auto sm:gap-4">
-            <p className="hidden shrink-0 text-gray-600 lg:block" aria-live="polite">{loading || failed ? '' : countLabel}</p>
             <Sheet>
               <SheetTrigger className="btn btn-line flex-1 px-3 sm:flex-none lg:hidden">
                 <SlidersHorizontal className="h-4 w-4" />Filters
@@ -99,7 +122,7 @@ const Shop = () => {
                 <div className="flex-1 overflow-y-auto overscroll-contain p-5">{filterPanel}</div>
                 <div className="flex gap-2 border-t border-gray-200 p-4">
                   {chips.length > 0 && <button type="button" onClick={clearAll} className="btn btn-line px-4">Clear</button>}
-                  <SheetClose className="btn btn-ink flex-1">Show {countLabel}</SheetClose>
+                  <SheetClose className="btn btn-ink flex-1">Show {narrowed ? countLabel : 'products'}</SheetClose>
                 </div>
               </SheetContent>
             </Sheet>
@@ -112,17 +135,7 @@ const Shop = () => {
           </div>
         </div>
 
-        {subcategories.length > 1 && (
-          <ul aria-label={`Types of ${heading}`} className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
-            {subcategories.map((row) => (
-              <li key={row.id} className="shrink-0">
-                <Link to={`/shop?${filtersToParams({ ...filters, category: [row.slug] })}`} className="flex min-h-10 items-center rounded-md bg-gray-100 px-3.5 font-medium transition-colors duration-150 hover:bg-gray-200">{row.name}</Link>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="mt-7 grid gap-x-10 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-x-14">
+        <div className="mt-6 grid gap-x-10 lg:-mt-11 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-x-14">
           <aside aria-label="Filters" className="hidden lg:block">
             <div className="thin-scrollbar sticky top-[9rem] -ml-1 max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain pb-6 pl-1 pr-3">
               {loading
@@ -132,8 +145,9 @@ const Shop = () => {
           </aside>
 
           <section aria-label="Products" className="min-w-0">
+            {chips.length === 0 && <div className="hidden h-[4.25rem] lg:block" />}
             {chips.length > 0 && (
-              <ul className="mb-6 flex flex-wrap items-center gap-2" aria-label="Active filters">
+              <ul className="mb-6 flex min-h-11 flex-wrap items-center gap-2 lg:pr-56" aria-label="Active filters">
                 {chips.map((chip) => (
                   <li key={chip.key}>
                     <button type="button" onClick={chip.remove} aria-label={`Remove filter ${chip.label}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-[0.9375rem] hover:border-gray-900">
@@ -149,7 +163,7 @@ const Shop = () => {
               <div className="py-14">
                 <h2 className="title text-2xl">The products didn’t load</h2>
                 <p className="mt-2 text-gray-700">Check your connection, then try again.</p>
-                <button type="button" onClick={() => { void catalog.refetch(); void categoryQuery.refetch(); }} className="btn btn-ink mt-5">Try again</button>
+                <button type="button" onClick={() => { void start.refetch(); void categoryQuery.refetch(); }} className="btn btn-ink mt-5">Try again</button>
               </div>
             ) : !loading && total === 0 ? (
               <div className="py-14">
@@ -165,7 +179,7 @@ const Shop = () => {
                 <ProductGrid products={loading ? undefined : view.results.slice(0, visible)} placeholders={12} eagerCount={4} className={cn('xl:grid-cols-4')} />
                 {!loading && total > visible && (
                   <div className="mt-12 flex flex-col items-center gap-3">
-                    <p className="text-gray-600">Showing {visible} of {countLabel}</p>
+                    {narrowed && <p className="text-gray-600">Showing {visible} of {countLabel}</p>}
                     <button type="button" onClick={() => setVisible((count) => count + PAGE_SIZE)} className="btn btn-line px-8">Show more</button>
                   </div>
                 )}

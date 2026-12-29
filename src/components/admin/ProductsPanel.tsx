@@ -6,6 +6,7 @@ import ProductImage from '@/components/product/ProductImage';
 import { Switch } from '@/components/ui/switch';
 import { categoriesForBrand, categoryLabel, isWithinCategory } from '@/lib/adminCatalog';
 import { getErrorMessage } from '@/lib/errors';
+import { useHistoryState } from '@/hooks/useHistoryState';
 import { cardPrice } from '@/lib/homeCatalog';
 import { formatRupees } from '@/lib/money';
 import { formatProductCounts, getProductCounts } from '@/lib/productCounts';
@@ -28,12 +29,12 @@ const ProductsPanel = ({ initialStock = '', initialEdit = '', onImport }: Produc
   const confirm = useConfirm();
   const products = useMemo(() => productQuery.data ?? [], [productQuery.data]);
 
-  const [query, setQuery] = useState('');
-  const [brandId, setBrandId] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [status, setStatus] = useState('');
-  const [stock, setStock] = useState(initialStock);
-  const [page, setPage] = useState(0);
+  const [query, setQuery] = useHistoryState('query', '');
+  const [brandId, setBrandId] = useHistoryState('brand', '');
+  const [categoryId, setCategoryId] = useHistoryState('category', '');
+  const [status, setStatus] = useHistoryState('status', '');
+  const [stock, setStock] = useHistoryState('stock', initialStock);
+  const [page, setPage] = useHistoryState('page', 0);
   // An id opens that product, 'new' opens an empty form.
   const [editing, setEditing] = useState(initialEdit);
   const [busy, setBusy] = useState<string | null>(null);

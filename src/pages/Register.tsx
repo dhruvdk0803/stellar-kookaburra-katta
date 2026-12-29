@@ -11,7 +11,7 @@ import { getErrorMessage } from '@/lib/errors';
 const Register = () => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const nextPath = nextPathFrom(params);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -29,8 +29,9 @@ const Register = () => {
     setBusy(true);
     setError('');
     try {
-      await signUp({ name: name.trim(), email: email.trim(), password });
-      setSent(true);
+      const { needsConfirmation } = await signUp({ name: name.trim(), email: email.trim(), password });
+      if (needsConfirmation) setSent(true);
+      else await refresh();
     } catch (failure) {
       setError(getErrorMessage(failure));
     } finally {

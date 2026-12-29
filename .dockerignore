@@ -1,0 +1,29 @@
+# Only what the build needs; nothing private and none of the old photo originals.
+*
+!index.html
+!package.json
+!package-lock.json
+!vite.config.ts
+!tailwind.config.ts
+!postcss.config.js
+!components.json
+!tsconfig*.json
+!src
+!public
+!scripts/compress.mjs
+!tests
+# Only for those tests: rules the old backend shared.
+!supabase/functions/_shared
+!server
+server/node_modules
+server/.data
+server/.env
+server/tests
+# These photos live in the media folder now.
+public/images/products
+public/images/apollo
+public/images/ebco
+public/images/jivanjor
+public/images/categories
+public/images/brands
+public/images/plumbing

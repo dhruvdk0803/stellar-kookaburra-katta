@@ -19,7 +19,7 @@ const COLUMNS = [
     title: 'Katta',
     links: [
       { label: 'About', path: '/about' },
-      { label: 'Projects', path: '/projects' },
+      { label: 'Ideas', path: '/ideas' },
       { label: 'Blog', path: '/blog' },
       { label: 'Privacy policy', path: '/privacy-policy' },
       { label: 'Terms of service', path: '/terms-of-service' },
@@ -36,7 +36,7 @@ const Footer = () => {
       <div className="wrap grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr] lg:py-16">
         <div>
           <Logo inverted />
-          <p className="mt-5 max-w-xs text-gray-300">Interior and construction materials for homes, shops and sites. Based in Jaipur, Rajasthan.</p>
+          <p className="mt-5 max-w-xs text-gray-300">Everything to finish a home, shop or site. Based in Jaipur, Rajasthan.</p>
           <p className="mt-5 flex flex-col items-start">
             <a href={PHONE_LINK} className={linkClass}>{PHONE_DISPLAY}</a>
             <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className={linkClass}>Chat on WhatsApp</a>

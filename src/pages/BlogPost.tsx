@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PageShell from '@/components/layout/PageShell';
 import { posts } from '@/content/posts';
@@ -7,7 +6,6 @@ import NotFound from './NotFound';
 const BlogPost = () => {
   const { id = '' } = useParams<{ id: string }>();
   const post = Object.prototype.hasOwnProperty.call(posts, id) ? posts[id] : undefined;
-  useEffect(() => { window.scrollTo(0, 0); }, [id]);
   if (!post) return <NotFound />;
 
   return (

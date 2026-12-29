@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useCallback, useRef } from 'react';
+import { afterHandover, drawnByServer } from '@/lib/serverPage';
 
 // Storage key of the retired random "surprise discount" (2026-10-05). Cart
 // discounts now come from the server-side discount tiers; any stale value left
@@ -53,6 +54,7 @@ const loadSavedCart = (): CartState => {
 };
 
 type CartAction =
+  | { type: 'LOAD_SAVED'; cart: CartState }
   | { type: 'ADD_TO_CART'; item: Omit<CartItem, 'quantity'>; quantity?: number }
   | { type: 'REMOVE_FROM_CART'; id: string }
   | { type: 'UPDATE_QUANTITY'; id: string; quantity: number }
@@ -60,6 +62,8 @@ type CartAction =
 
 const cartReducer = (state: CartState, action: CartAction): CartState => {
   switch (action.type) {
+    case 'LOAD_SAVED':
+      return action.cart;
     case 'ADD_TO_CART': {
       // Invalid amounts (0, NaN, negative, fractional from a free-typed input) never
       // reach the cart as-is: they fall back to 1 and are capped at the server limit.
@@ -107,9 +111,17 @@ export const useCart = () => {
 };
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [cart, dispatch] = useReducer(cartReducer, [], loadSavedCart);
+  // The server can't know the cart, so a page it has drawn starts without one and gets it straight after.
+  const [cart, dispatch] = useReducer(cartReducer, [], () => (drawnByServer ? [] : loadSavedCart()));
+  const loaded = useRef(!drawnByServer);
 
+  useEffect(() => afterHandover(() => {
+    if (loaded.current) return;
+    loaded.current = true;
+    dispatch({ type: 'LOAD_SAVED', cart: loadSavedCart() });
+  }), []);
   useEffect(() => {
+    if (!loaded.current) return;
     try { localStorage.setItem('katta-cart', JSON.stringify(cart)); } catch { /* Storage can be unavailable in private browsing. */ }
   }, [cart]);
 

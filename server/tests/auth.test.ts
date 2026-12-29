@@ -114,3 +114,23 @@ test('passwords copied from Supabase keep working', async () => {
   assert.match(stored, /^scrypt\$/, 'upgraded on the first sign-in');
   assert.equal((await shop.browser().post('/api/auth/login', { email: 'moved@example.com', password: 'old-supabase-pass' })).status, 200);
 });
+
+test('before the shop has a mailbox, customers can still open an account and order', async () => {
+  const { buildApp } = await import('../src/app.ts');
+  const app = await buildApp({ ...shop.context, mail: null, razorpay: null });
+  const post = (url: string, payload: object) => app.inject({ method: 'POST', url: `/api/auth/${url}`, payload });
+  const details = { name: 'Early', email: 'early@example.com', password: 'early-bird-1' };
+  const made = await post('register', details);
+  const cookie = made.cookies.find((item) => item.name === 'katta_session')!;
+  const me = (await app.inject({ url: '/api/auth/me', cookies: { katta_session: cookie.value } })).json();
+  assert.deepEqual([made.json(), me.user.name, me.onlinePayment], [{ needsConfirmation: false }, 'Early', false]);
+  assert.equal((await post('register', { ...details, password: 'thief-pass-1' })).statusCode, 409);
+  assert.equal((await post('login', details)).statusCode, 200);
+  assert.equal((await post('forgot-password', details)).statusCode, 503);
+  // Once a mailbox exists, that account keeps working and nobody can take it over by registering again.
+  const visitor = shop.browser();
+  await visitor.post('/api/auth/register', { ...details, password: 'thief-pass-1' });
+  assert.equal((await visitor.post('/api/auth/login', { ...details, password: 'thief-pass-1' })).status, 401);
+  assert.equal((await visitor.post('/api/auth/login', details)).status, 200);
+  await app.close();
+});

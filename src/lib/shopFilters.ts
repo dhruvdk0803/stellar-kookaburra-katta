@@ -129,3 +129,26 @@ export const applyShopFilters = <P extends ShopProduct, C extends ProductCategor
     brands: [...brandCounts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
   };
 };
+
+interface CategoryChoice { id: string; name: string; slug: string; parent_id?: string | null }
+
+/**
+ * Ticks or unticks a category. A category and its own subcategory never stay
+ * ticked together: the wider one would swallow the narrower, and ticking
+ * "Ceiling Fans" while looking at all fans would change nothing.
+ */
+export const toggleCategory = (selected: string[], row: CategoryChoice, all: CategoryChoice[]): string[] => {
+  const names = (item: CategoryChoice) => (value: string) => includesFacet([value], item.slug) || includesFacet([value], item.name);
+  if (selected.some(names(row))) return selected.filter((value) => !names(row)(value));
+
+  const isInside = (item: CategoryChoice, outer: CategoryChoice): boolean => {
+    let parent = item.parent_id;
+    for (let depth = 0; parent && depth < 10; depth += 1) {
+      if (parent === outer.id) return true;
+      parent = all.find((other) => other.id === parent)?.parent_id;
+    }
+    return false;
+  };
+  const related = all.filter((item) => isInside(row, item) || isInside(item, row));
+  return [...selected.filter((value) => !related.some((item) => names(item)(value))), row.slug];
+};

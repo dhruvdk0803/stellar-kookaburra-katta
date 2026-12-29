@@ -48,7 +48,7 @@ export const AdminWorkspace = ({ name, onSignOut }: { name: string; onSignOut: (
   const tab = TABS.find((item) => item.key === params.get('tab')) ?? TABS[0];
   const { data: orders } = useAdminOrders();
   const waiting = (orders ?? []).filter((order) => ['confirmed', 'processing'].includes(order.status) || (order.status === 'pending' && order.payment_method === 'upi_on_delivery')).length;
-  const open = (key: string, extra: Record<string, string> = {}) => { setParams({ tab: key, ...extra }); window.scrollTo(0, 0); };
+  const open = (key: string, extra: Record<string, string> = {}) => setParams({ tab: key, ...extra });
   useEffect(() => { document.title = `${tab.label} | Katta admin`; }, [tab.label]);
 
   return (

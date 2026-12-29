@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Expand } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useBackToClose } from '@/hooks/useBackToClose';
 import { handleImageError } from '@/lib/productImages';
 import { cn } from '@/lib/utils';
 import ProductImage from './ProductImage';
@@ -12,15 +13,31 @@ interface ProductGalleryProps {
   name: string;
 }
 
+/** The small copy, usually seen a moment ago in the list, stands in until the large photo has arrived. */
+const MainPhoto = ({ src, alt }: { src: string; alt: string }) => {
+  const [loaded, setLoaded] = useState(false);
+  const holder = useRef<HTMLSpanElement>(null);
+  // The photo may have arrived before this code did.
+  useEffect(() => { if (holder.current?.querySelector('img')?.complete) setLoaded(true); }, []);
+  return (
+    <span ref={holder} onLoadCapture={(event) => { if ((event.target as HTMLImageElement).getAttribute('src') === src) setLoaded(true); }} className="relative block h-full w-full">
+      <ProductImage src={src} alt={alt} eager full />
+      {!loaded && <span aria-hidden="true" className="absolute inset-0 bg-tile"><ProductImage src={src} eager /></span>}
+    </span>
+  );
+};
+
 const ProductGallery = ({ images, selected, onSelect, name }: ProductGalleryProps) => {
   const index = Math.max(0, images.indexOf(selected));
   const touchStart = useRef<number | null>(null);
+  const [zoomed, setZoomed] = useState(false);
+  useBackToClose(zoomed, () => setZoomed(false));
   const step = (by: number) => onSelect(images[(index + by + images.length) % images.length]);
 
   return (
     <div className="flex flex-col gap-3 lg:flex-row-reverse">
       <div className="relative min-w-0 flex-1">
-        <Dialog>
+        <Dialog open={zoomed} onOpenChange={setZoomed}>
           <DialogTrigger
             aria-label={`Enlarge photo of ${name}`}
             className="group block aspect-square w-full cursor-zoom-in overflow-hidden rounded-md bg-tile p-6 sm:p-10"
@@ -33,7 +50,7 @@ const ProductGallery = ({ images, selected, onSelect, name }: ProductGalleryProp
               if (Math.abs(moved) > 45) { event.preventDefault(); step(moved < 0 ? 1 : -1); }
             }}
           >
-            <ProductImage src={selected} alt={name} eager full />
+            <MainPhoto key={selected} src={selected} alt={name} />
             <span className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-md bg-white text-gray-700 group-hover:text-gray-900"><Expand aria-hidden="true" className="h-4 w-4" /></span>
           </DialogTrigger>
           <DialogContent className="flex h-[92dvh] w-[96vw] max-w-6xl flex-col gap-0 p-0">

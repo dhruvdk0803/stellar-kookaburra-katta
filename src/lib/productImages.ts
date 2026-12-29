@@ -35,15 +35,9 @@ export const getVariantDisplayImage = (
   return sharedByEveryOption && primaryImage !== '/placeholder.svg' ? primaryImage : image;
 };
 
-/**
- * The small copy of one of our own photos: made at upload for /media, and by
- * scripts/make-thumbs.py for /images. Photos hosted elsewhere are unchanged.
- */
+/** The small copy the server keeps beside each photo. Any other address is returned unchanged. */
 export const getThumbnail = (image: string): string =>
-  /^\/media\/.+(?<!\.thumb)\.webp$/.test(image) ? image.replace(/\.webp$/, '.thumb.webp') :
-  /^\/images\/(products|apollo|ebco|jivanjor|categories)\/.+\.(png|jpe?g|webp)$/i.test(image)
-    ? image.replace(/^\/images\//, '/images/thumbs/').replace(/\.\w+$/, '.webp')
-    : image;
+  /^\/media\/.+(?<!\.thumb)\.webp$/.test(image) ? image.replace(/\.webp$/, '.thumb.webp') : image;
 
 // DB-sourced image URLs can be stale or broken; swap in the placeholder once
 // (skipped when already showing it, so a missing placeholder cannot loop).

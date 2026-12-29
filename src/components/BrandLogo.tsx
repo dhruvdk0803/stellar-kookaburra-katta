@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { brandInitials } from '@/lib/brands';
+import { getThumbnail } from '@/lib/productImages';
 
 interface BrandLogoProps {
   name: string;
@@ -28,7 +29,7 @@ const BrandLogo = ({ name, logoUrl, fallback = 'name', className }: BrandLogoPro
   if (src && failedUrl !== src) {
     return (
       <img
-        src={src}
+        src={getThumbnail(src)}
         alt={`${name} logo`}
         loading="lazy"
         decoding="async"

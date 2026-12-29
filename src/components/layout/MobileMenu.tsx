@@ -11,7 +11,7 @@ import { PHONE_DISPLAY, PHONE_LINK, whatsappLink } from '@/lib/site';
 
 const PAGES = [
   { label: 'Wishlist', path: '/wishlist' },
-  { label: 'Projects', path: '/projects' },
+  { label: 'Ideas', path: '/ideas' },
   { label: 'Blog', path: '/blog' },
   { label: 'About', path: '/about' },
   { label: 'Contact', path: '/contact' },

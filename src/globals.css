@@ -4,8 +4,8 @@
 
 /*
  * Katta design tokens.
- * Ink and white come from the logo; the single accent is the yellow of a
- * work-in-progress sign ("Kaam Chal Raha Hai"). Corners are tight, like cut sheet.
+ * Ink, white and grey, so the colour on a page comes from the materials in the
+ * photographs. Brass is the one accent, for small marks only. Corners are tight, like cut sheet.
  */
 @layer base {
   :root {
@@ -39,9 +39,9 @@
 
     --radius: 0.375rem;
 
-    --signal: 46 100% 52%;
-    --signal-deep: 43 100% 46%;
-    --tile: 60 10% 95.5%;
+    --signal: 38 45% 58%;
+    --signal-deep: 36 45% 48%;
+    --tile: 60 9% 95.7%;
 
     /* Height of the phone tab bar, so fixed bars and toasts can sit above it. */
     --tabbar: calc(3.75rem + env(safe-area-inset-bottom));
@@ -84,15 +84,13 @@
 @layer components {
   /* Wide, heavy cut of the same family: page titles and the hero only. */
   .display {
-    font-stretch: 118%;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.022em;
+    line-height: 1.02;
   }
 
   .title {
-    font-stretch: 108%;
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.12;
   }
@@ -101,7 +99,7 @@
     @apply mx-auto w-full max-w-[1360px] px-4 sm:px-6 lg:px-8;
   }
 
-  /* Buttons. `btn` + one of btn-ink / btn-signal / btn-line. */
+  /* Buttons. `btn` + one of btn-ink / btn-signal (the main action on a page) / btn-line. */
   .btn {
     @apply inline-flex min-h-11 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md px-5 text-base font-semibold;
     transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 140ms theme("transitionTimingFunction.out");
@@ -109,7 +107,7 @@
   .btn:active:not(:disabled) { transform: scale(0.98); }
   .btn:disabled, .btn[aria-disabled="true"] { @apply cursor-not-allowed opacity-50; }
   .btn-ink { @apply bg-gray-900 text-white; }
-  .btn-signal { @apply bg-signal text-gray-900; }
+  .btn-signal { @apply bg-gray-900 text-white; }
   .btn-line { @apply border border-gray-300 bg-white text-gray-900; }
 
   .link {
@@ -140,7 +138,7 @@
 
   @media (hover: hover) and (pointer: fine) {
     .btn-ink:hover:not(:disabled) { @apply bg-gray-700; }
-    .btn-signal:hover:not(:disabled) { @apply bg-signal-deep; }
+    .btn-signal:hover:not(:disabled) { @apply bg-gray-700; }
     .btn-line:hover:not(:disabled) { @apply border-gray-900; }
     .link:hover { text-decoration-color: hsl(var(--signal-deep)); }
     .field:hover:not(:disabled):not(:focus) { @apply border-gray-500; }

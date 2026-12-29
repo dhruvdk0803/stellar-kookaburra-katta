@@ -3,7 +3,7 @@ import dyadComponentTagger from "@dyad-sh/react-vite-component-tagger";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
-export default defineConfig(() => ({
+export default defineConfig(({ isSsrBuild }) => ({
   server: {
     host: "::",
     port: 8080,
@@ -11,8 +11,13 @@ export default defineConfig(() => ({
     proxy: { "/api": "http://127.0.0.1:4000", "/media": "http://127.0.0.1:4000" },
   },
   plugins: [dyadComponentTagger(), react()],
+  // The build for the server is one self-contained program.
+  ssr: { noExternal: true },
+  define: isSsrBuild ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {},
   build: {
-    rollupOptions: {
+    manifest: !isSsrBuild,
+    copyPublicDir: !isSsrBuild,
+    rollupOptions: isSsrBuild ? {} : {
       output: {
         // Stable vendor groups: they change rarely, so browsers keep them cached
         // across deploys while the (frequently changing) app code is re-fetched.

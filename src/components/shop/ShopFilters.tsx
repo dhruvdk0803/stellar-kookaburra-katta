@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { categoryDisplayName } from '@/lib/homeCatalog';
-import { includesFacet, toggleFacet, type ShopFilterState } from '@/lib/shopFilters';
+import { includesFacet, toggleCategory, toggleFacet, type ShopFilterState } from '@/lib/shopFilters';
 import { cn } from '@/lib/utils';
 
 interface FilterCategory { id: string; name: string; slug: string; parent_id?: string | null }
@@ -13,7 +13,7 @@ interface ShopFiltersProps {
   brands: { name: string; slug: string; count: number }[];
 }
 
-const CheckRow = ({ checked, onChange, children, count, strong }: { checked: boolean; onChange: () => void; children: React.ReactNode; count?: number; strong?: boolean }) => (
+const CheckRow = ({ checked, onChange, children, strong }: { checked: boolean; onChange: () => void; children: React.ReactNode; strong?: boolean }) => (
   <label className="flex min-h-9 cursor-pointer items-center gap-2.5 py-1 leading-snug">
     <input type="checkbox" checked={checked} onChange={onChange} className="peer sr-only" />
     <span
@@ -23,7 +23,6 @@ const CheckRow = ({ checked, onChange, children, count, strong }: { checked: boo
       <Check className="h-3.5 w-3.5" strokeWidth={3} />
     </span>
     <span className={cn('min-w-0 flex-1', strong ? 'font-medium' : 'text-gray-700')}>{children}</span>
-    {count !== undefined && <span className="text-sm text-gray-500">{count}</span>}
   </label>
 );
 
@@ -45,11 +44,7 @@ const CategoryBranch = ({ root, all, filters, onChange }: { root: FilterCategory
   useEffect(() => { if (hasSelection) setOpen(true); }, [hasSelection]);
   const panelId = useId();
 
-  const toggle = (row: FilterCategory) => onChange({
-    category: isChecked(row)
-      ? filters.category.filter((value) => !includesFacet([value], row.slug) && !includesFacet([value], row.name))
-      : toggleFacet(filters.category, row.slug),
-  });
+  const toggle = (row: FilterCategory) => onChange({ category: toggleCategory(filters.category, row, all) });
 
   return (
     <div>
@@ -128,7 +123,7 @@ const ShopFilters = ({ filters, onChange, categories, brands }: ShopFiltersProps
       {brands.length > 0 && (
         <Section title="Brand">
           {shownBrands.map((brand) => (
-            <CheckRow key={brand.slug} count={brand.count} checked={includesFacet(filters.brand, brand.slug)} onChange={() => onChange({ brand: toggleFacet(filters.brand, brand.slug) })}>
+            <CheckRow key={brand.slug} checked={includesFacet(filters.brand, brand.slug)} onChange={() => onChange({ brand: toggleFacet(filters.brand, brand.slug) })}>
               {brand.name}
             </CheckRow>
           ))}

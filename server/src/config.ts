@@ -14,6 +14,8 @@ const Env = z.object({
   TRUST_PROXY: z.stringbool().default(false),
   /** Uploaded images and, without a mailbox, unsent emails. Must be backed up. */
   DATA_DIR: z.string().default(path.resolve(import.meta.dirname, '../.data')),
+  /** The GitHub commit this copy was built from. */
+  KATTA_COMMIT: text,
   /** The built website. */
   WEB_DIR: z.string().default(path.resolve(import.meta.dirname, '../../dist')),
   RAZORPAY_KEY_ID: text,

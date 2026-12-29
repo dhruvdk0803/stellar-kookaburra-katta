@@ -1,0 +1,15 @@
+/* Anek Latin, cut down to what the site uses by scripts/make-fonts.py. */
+@font-face {
+  font-family: 'Anek Latin Variable';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(./anek-latin.woff2) format('woff2');
+}
+/* The rupee sign comes from the font's extended set. */
+@font-face {
+  font-family: 'Anek Latin Variable';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(./anek-rupee.woff2) format('woff2');
+  unicode-range: U+20B9;
+}

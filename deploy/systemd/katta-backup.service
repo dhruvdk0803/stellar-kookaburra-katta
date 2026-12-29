@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up Katta's database and photos
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/katta/backup.sh
+Nice=15
+IOSchedulingClass=idle

@@ -34,8 +34,6 @@ test('a distinct photo for a selected option still appears', () => {
 });
 
 test('small copies are used only for our own product photos', () => {
-  assert.equal(getThumbnail('/images/products/acrylic/rm-6123-dasru.png'), '/images/thumbs/products/acrylic/rm-6123-dasru.webp');
-  assert.equal(getThumbnail('/images/ebco/ebco-10a.jpg'), '/images/thumbs/ebco/ebco-10a.webp');
   assert.equal(getThumbnail('/media/products/a1.webp'), '/media/products/a1.thumb.webp');
   assert.equal(getThumbnail('/placeholder.svg'), '/placeholder.svg');
   assert.equal(getThumbnail('https://havells.com/media/a.jpg'), 'https://havells.com/media/a.jpg');

@@ -1,14 +1,29 @@
-import React, { createContext, useContext, useReducer, useEffect } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, useRef } from 'react';
+import { afterHandover, drawnByServer } from '@/lib/serverPage';
 
 type WishlistState = string[]; // Array of product IDs
 
 type WishlistAction =
+  | { type: 'LOAD_SAVED'; ids: string[] }
   | { type: 'ADD_TO_WISHLIST'; id: string }
   | { type: 'REMOVE_FROM_WISHLIST'; id: string }
   | { type: 'TOGGLE_WISHLIST'; id: string };
 
+const loadSavedWishlist = (): string[] => {
+  // Corrupt or blocked storage must never crash the whole app on load.
+  try {
+    const saved = localStorage.getItem('katta-wishlist');
+    const parsed = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
 const wishlistReducer = (state: WishlistState, action: WishlistAction): WishlistState => {
   switch (action.type) {
+    case 'LOAD_SAVED':
+      return action.ids;
     case 'ADD_TO_WISHLIST':
       if (!state.includes(action.id)) {
         return [...state, action.id];
@@ -42,18 +57,17 @@ export const useWishlist = () => {
 };
 
 export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [wishlist, dispatch] = useReducer(wishlistReducer, [], () => {
-    // Corrupt or blocked storage must never crash the whole app on load.
-    try {
-      const saved = localStorage.getItem('katta-wishlist');
-      const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
+  // As with the cart: a page drawn by the server gets the saved list straight after.
+  const [wishlist, dispatch] = useReducer(wishlistReducer, [], () => (drawnByServer ? [] : loadSavedWishlist()));
+  const loaded = useRef(!drawnByServer);
 
+  useEffect(() => afterHandover(() => {
+    if (loaded.current) return;
+    loaded.current = true;
+    dispatch({ type: 'LOAD_SAVED', ids: loadSavedWishlist() });
+  }), []);
   useEffect(() => {
+    if (!loaded.current) return;
     try {
       localStorage.setItem('katta-wishlist', JSON.stringify(wishlist));
     } catch {

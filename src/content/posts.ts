@@ -12,7 +12,7 @@ export const posts: Record<string, Post> = {
   '1': {
     title: 'Top Sunmica Trends for 2024',
     excerpt: 'Discover the latest in laminate designs and how they are transforming modern interiors.',
-    image: '/images/gallery/sleek-kitchen-dark.png',
+    image: '/images/home/photo/laminates.webp',
     content: `
       <p>Sunmica laminates continue to dominate interior design in 2024 with innovative textures and sustainable materials. Here's what architects and designers are loving this year.</p>
       
@@ -34,7 +34,7 @@ export const posts: Record<string, Post> = {
   '2': {
     title: 'How to Choose Panels for Your Home',
     excerpt: 'A comprehensive guide to selecting the perfect panels for different rooms and aesthetics.',
-    image: '/images/products/louvers/charcoal/gl-9407-room.png',
+    image: '/images/ideas/fluted-wall.webp',
     content: `
       <p>Panels can transform any space, but choosing the right one depends on your needs. Here's a guide to help you decide between louvers, sheets, and more.</p>
       
@@ -54,7 +54,7 @@ export const posts: Record<string, Post> = {
   '3': {
     title: 'Sustainable Interior Materials',
     excerpt: 'Explore eco-friendly options with Sunmica and panels that do not compromise on luxury.',
-    image: '/images/gallery/cozy-living.png',
+    image: '/images/ideas/terracotta-louver.webp',
     content: `
       <p>As environmental awareness grows, the demand for sustainable interior materials has skyrocketed. Here is how you can make eco-friendly choices without sacrificing style.</p>
       

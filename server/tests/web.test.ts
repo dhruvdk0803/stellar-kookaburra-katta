@@ -36,3 +36,10 @@ test('answers with personal data are never stored', async () => {
   const customer = await shop.signedIn();
   for (const address of ['/api/auth/me', '/api/me/orders']) assert.equal((await customer.get(address)).headers['cache-control'], 'no-store');
 });
+
+test('the request limit covers the API, never photos or pages', async () => {
+  const from = (url: string) => app.inject({ url, remoteAddress: '203.0.113.9' });
+  for (const address of ['/', '/assets/app-abc123.js', '/media/none.webp']) assert.equal((await from(address)).headers['x-ratelimit-limit'], undefined, address);
+  const counted = await from('/api/health');
+  assert.ok(Number(counted.headers['x-ratelimit-remaining']) >= 0 && counted.headers['x-ratelimit-limit']);
+});

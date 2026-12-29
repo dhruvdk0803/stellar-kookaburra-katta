@@ -4,6 +4,7 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { useBackToClose } from '@/hooks/useBackToClose';
 import { cn } from '@/lib/utils';
 
 export const PanelHeading = ({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) => (
@@ -34,17 +35,22 @@ export const LoadState = ({ pending, error, retry, what }: { pending: boolean; e
   return null;
 };
 
-export const Pager = ({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) =>
-  pages > 1 ? (
+export const Pager = ({ page, pages, onPage }: { page: number; pages: number; onPage: (page: number) => void }) => {
+  // The buttons are under the list, and the next page starts at its top.
+  const go = (next: number) => { onPage(next); window.scrollTo(0, 0); };
+  return pages > 1 ? (
     <nav aria-label="Pages" className="mt-4 flex items-center justify-end gap-2">
-      <button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)} className="btn btn-line w-11 px-0"><ChevronLeft className="h-4 w-4" /></button>
+      <button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => go(page - 1)} className="btn btn-line w-11 px-0"><ChevronLeft className="h-4 w-4" /></button>
       <span className="px-1">Page {page + 1} of {pages}</span>
-      <button type="button" aria-label="Next page" disabled={page >= pages - 1} onClick={() => onPage(page + 1)} className="btn btn-line w-11 px-0"><ChevronRight className="h-4 w-4" /></button>
+      <button type="button" aria-label="Next page" disabled={page >= pages - 1} onClick={() => go(page + 1)} className="btn btn-line w-11 px-0"><ChevronRight className="h-4 w-4" /></button>
     </nav>
   ) : null;
+};
 
 /** Side editor used for products, categories and brands. */
-export const Drawer = ({ open, onClose, title, description, wide, children }: { open: boolean; onClose: () => void; title: string; description: string; wide?: boolean; children: ReactNode }) => (
+export const Drawer = ({ open, onClose, title, description, wide, children }: { open: boolean; onClose: () => void; title: string; description: string; wide?: boolean; children: ReactNode }) => {
+  useBackToClose(open, onClose);
+  return (
   <Sheet open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
     <SheetContent
       side="right"
@@ -59,7 +65,8 @@ export const Drawer = ({ open, onClose, title, description, wide, children }: { 
       {children}
     </SheetContent>
   </Sheet>
-);
+  );
+};
 
 export const FormField = ({ label, hint, htmlFor, children, className }: { label: ReactNode; hint?: ReactNode; htmlFor: string; children: ReactNode; className?: string }) => (
   <div className={cn('min-w-0', className)}>

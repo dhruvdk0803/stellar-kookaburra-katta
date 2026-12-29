@@ -102,7 +102,7 @@ test('uploads are checked, shrunk and given a small copy', async () => {
   const photo = await sharp({ create: { width: 3000, height: 1500, channels: 3, background: '#a86' } }).png().toBuffer();
   const { status, data } = await upload(photo, 'photo.png');
   assert.equal(status, 201);
-  assert.match(data.url, /^\/media\/products\/[\w-]+\.webp$/);
+  assert.match(data.url, /^\/media\/products\/_new\/[\w-]+\.webp$/);
   const [full, small] = await Promise.all([shop.browser().get(data.url), shop.browser().get(data.url.replace('.webp', '.thumb.webp'))]);
   assert.deepEqual([(await sharp(full.raw).metadata()).width, (await sharp(small.raw).metadata()).width], [2000, 520]);
   assert.match(String(full.headers['cache-control']), /immutable/);

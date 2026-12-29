@@ -5,6 +5,7 @@ import { read, requireUser, type Routes } from '../context.ts';
 import { one } from '../db.ts';
 import { HttpError } from '../errors.ts';
 import { checkPassword, hashPassword } from '../passwords.ts';
+import type { Mail } from '../services.ts';
 
 const Email = z.string().trim().toLowerCase().max(200).pipe(z.email('Enter a valid email address.'));
 const NewPassword = z.string().min(8, 'Use at least 8 characters.').max(200, 'That password is too long.');
@@ -20,29 +21,38 @@ const GOOGLE_COOKIE = 'katta_google';
 const MAX_FAILURES = 10;
 const FAILURE_WINDOW_MS = 15 * 60_000;
 
-export const authRoutes: Routes = (app, { db, config, mail, google }) => {
+export const authRoutes: Routes = (app, { db, config, mail, google, razorpay }) => {
   const failures = new Map<string, { count: number; until: number }>();
   const strict = { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } };
   const emails = { config: { rateLimit: { max: 6, timeWindow: '10 minutes' } } };
   const link = (route: string, token: string) => new URL(`${route}?token=${token}`, config.PUBLIC_URL).href;
   // The answer never waits for the mail server and never depends on it, which
   // would otherwise reveal whether an address has an account.
-  const post = (message: Parameters<typeof mail>[0]) => void mail(message).catch((error) => app.log.error({ err: error }, 'Email was not sent'));
+  const post = (message: Mail) => void mail?.(message).catch((error) => app.log.error({ err: error }, 'Email was not sent'));
 
-  app.get('/me', async (request) => ({ user: request.user, googleEnabled: Boolean(google) }));
+  app.get('/me', async (request) => ({ user: request.user, googleEnabled: Boolean(google), onlinePayment: Boolean(razorpay) }));
 
-  app.post('/register', emails, async (request) => {
+  app.post('/register', emails, async (request, reply) => {
     const input = read(z.object({ name: Name.min(1, 'Enter your name.'), email: Email, password: NewPassword }), request.body);
     const passwordHash = await hashPassword(input.password);
-    const existing = await one(db, 'SELECT id, email_verified_at FROM users WHERE email = $1', [input.email]);
-    if (existing?.email_verified_at) {
+    if (!mail) {
+      // No mailbox yet, so nobody can confirm an address. Customers may still open
+      // an account and order; the address stays marked as unconfirmed.
+      const user = await one(db, 'INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING RETURNING id', [input.email, passwordHash, input.name]);
+      if (!user) throw new HttpError(409, 'There’s already an account with this email. Sign in instead.');
+      await startSession(db, config, reply, user.id);
+      return { needsConfirmation: false };
+    }
+    const existing = await one(db, 'SELECT id, email_verified_at, last_login_at FROM users WHERE email = $1', [input.email]);
+    if (existing?.email_verified_at || existing?.last_login_at) {
       post({ to: input.email, subject: 'You already have a Katta account', text: `Someone, hopefully you, tried to create an account with this email. You already have one.\n\nSign in: ${new URL('/login', config.PUBLIC_URL).href}\nForgot your password? ${new URL('/forgot-password', config.PUBLIC_URL).href}\n\nIf this wasn't you, you can ignore this email.` });
     } else {
       const token = await db.tx(async (client) => {
-        // An address nobody has confirmed yet belongs to whoever confirms it, with the latest details.
+        // An address nobody has confirmed or used yet belongs to whoever confirms it, with the latest details.
         const user = await one(client,
           `INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3)
-           ON CONFLICT (email) DO UPDATE SET password_hash = excluded.password_hash, name = excluded.name WHERE users.email_verified_at IS NULL
+           ON CONFLICT (email) DO UPDATE SET password_hash = excluded.password_hash, name = excluded.name
+             WHERE users.email_verified_at IS NULL AND users.last_login_at IS NULL
            RETURNING id`, [input.email, passwordHash, input.name]);
         return user && createEmailToken(client, user.id, 'confirm', 48);
       });
@@ -69,13 +79,14 @@ export const authRoutes: Routes = (app, { db, config, mail, google }) => {
     const failed = failures.get(email);
     if (failed && failed.until > now && failed.count >= MAX_FAILURES) throw new HttpError(429, 'Too many tries. Please wait 15 minutes, or reset your password.');
 
-    const user = await one(db, 'SELECT id, password_hash, email_verified_at FROM users WHERE email = $1', [email]);
+    const user = await one(db, 'SELECT id, password_hash, email_verified_at, last_login_at FROM users WHERE email = $1', [email]);
     const checked = await checkPassword(password, user?.password_hash);
     if (!checked.ok) {
       failures.set(email, { count: failed && failed.until > now ? failed.count + 1 : 1, until: now + FAILURE_WINDOW_MS });
       throw new HttpError(401, WRONG_LOGIN);
     }
-    if (!user!.email_verified_at) throw new HttpError(403, 'Please open the confirmation link we emailed you first, then sign in.');
+    // Accounts opened before the shop had a mailbox keep working.
+    if (mail && !user!.email_verified_at && !user!.last_login_at) throw new HttpError(403, 'Please open the confirmation link we emailed you first, then sign in.');
     failures.delete(email);
     if (checked.outdated) await db.query('UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash = $3', [user!.id, await hashPassword(password), user!.password_hash]);
     await startSession(db, config, reply, user!.id);
@@ -88,6 +99,7 @@ export const authRoutes: Routes = (app, { db, config, mail, google }) => {
   });
 
   app.post('/forgot-password', emails, async (request) => {
+    if (!mail) throw new HttpError(503, 'Password reset by email isn’t ready yet. Please message us on WhatsApp and we’ll help you sign in.');
     const { email } = read(z.object({ email: Email }), request.body);
     const user = await one(db, 'SELECT id FROM users WHERE email = $1', [email]);
     if (user) {

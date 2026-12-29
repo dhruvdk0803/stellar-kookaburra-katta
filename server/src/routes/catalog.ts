@@ -1,21 +1,25 @@
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { expandSearchQuery } from '../../../src/lib/search.ts';
-import { loadCatalog, PRODUCT_FROM, SUMMARY_COLUMNS } from '../catalog.ts';
-import { read, requireUser, type Routes } from '../context.ts';
+import { PRODUCT_FROM, SUMMARY_COLUMNS } from '../catalog.ts';
+import { read, requireUser, type Context } from '../context.ts';
 import { one } from '../db.ts';
 import { notFound } from '../errors.ts';
+import type { ShopWindow } from '../shopWindow.ts';
 
 const Id = z.object({ id: z.uuid('That product link is not valid.') });
 const Review = z.object({ rating: z.int().min(1).max(5), comment: z.string().trim().min(1, 'Please write something.').max(2000) });
 const REVIEW_COLUMNS = 'id, product_id, rating, comment, created_at';
 
-export const catalogRoutes: Routes = (app, { db, catalog }) => {
-  app.get('/catalog', (request, reply) => catalog.send('catalog', () => loadCatalog(db), request, reply));
-  app.get('/categories', (request, reply) => catalog.send('categories', async () => (await db.query('SELECT * FROM categories ORDER BY display_order, name')).rows, request, reply));
-  app.get('/categories/cards', (request, reply) => catalog.send('category-cards', async () => (await db.query('SELECT * FROM category_cards ORDER BY display_order, name')).rows, request, reply));
-  app.get('/brands/cards', (request, reply) => catalog.send('brand-cards', async () => (await db.query('SELECT * FROM brand_cards ORDER BY display_order, product_count DESC, name')).rows, request, reply));
-  app.get('/products/recent', (request, reply) => catalog.send('recent', async () =>
-    (await db.query(`SELECT ${SUMMARY_COLUMNS} ${PRODUCT_FROM} WHERE p.is_active AND p.stock > 0 ORDER BY p.created_at DESC, p.id LIMIT 60`)).rows, request, reply));
+export const catalogRoutes = (app: FastifyInstance, { db, catalog, shop }: Context & { shop: ShopWindow }): void => {
+  app.get('/catalog', (request, reply) => catalog.send('catalog', shop.loaders.catalog, request, reply));
+  app.get('/catalog/list', (request, reply) => catalog.send('catalog-list', shop.list, request, reply));
+  app.get('/categories', (request, reply) => catalog.send('categories', shop.loaders.categories, request, reply));
+  app.get('/categories/cards', (request, reply) => catalog.send('category-cards', shop.loaders['category-cards'], request, reply));
+  app.get('/brands/cards', (request, reply) => catalog.send('brand-cards', shop.loaders['brand-cards'], request, reply));
+  app.get('/products/recent', (request, reply) => catalog.send('recent', shop.loaders.recent, request, reply));
+  // The start of a shop page: same address query as the page itself.
+  app.get('/shop', async (request) => shop.shopStart(new URL(request.url.slice(0, 2000), 'http://site').searchParams));
 
   app.get('/products', async (request) => {
     const { ids } = read(z.object({ ids: z.string().max(8000) }), request.query);

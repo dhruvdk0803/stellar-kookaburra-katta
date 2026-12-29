@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { ApiError } from '@/api/client';
@@ -11,6 +11,7 @@ import OrderTotals from '@/components/checkout/OrderTotals';
 import PaymentMethodSelector from '@/components/checkout/PaymentMethodSelector';
 import { Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft } from '@/lib/checkoutDraft';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,6 @@ import {
   buildCheckoutPayload,
   buildShippingAddress,
   classifyCheckoutFailure,
-  EMPTY_CHECKOUT_FORM,
   getCartSubtotal,
   isValidPin,
   STALE_TOTAL_TOAST,
@@ -133,13 +133,17 @@ const Step = ({ id, title, children }: { id: string; title: string; children: Re
 
 const Checkout = () => {
   const { cart, clearCart } = useCart();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, onlinePayment } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [form, setForm] = useState<CheckoutFormFields>(EMPTY_CHECKOUT_FORM);
+  const [draft] = useState(loadCheckoutDraft);
+  const [form, setForm] = useState<CheckoutFormFields>(draft.form);
   const [pinTouched, setPinTouched] = useState(false);
-  const [location, setLocation] = useState<DeliveryLocation | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay');
+  const [location, setLocation] = useState<DeliveryLocation | null>(draft.location);
+  const orderedRef = useRef(false);
+  useEffect(() => { if (!orderedRef.current) saveCheckoutDraft({ form, location }); }, [form, location]);
+  const [chosenMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay');
+  const paymentMethod: PaymentMethod = onlinePayment ? chosenMethod : 'upi_on_delivery';
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Synchronous guard: a fast double click can fire twice before React re-renders the disabled button.
   const submittingRef = useRef(false);
@@ -183,6 +187,8 @@ const Checkout = () => {
       description: 'Order payment',
       order_id: order.rzpOrderId,
       handler: async (response) => {
+        orderedRef.current = true;
+        clearCheckoutDraft();
         // Razorpay calls this only after the customer has paid. Whatever the check
         // says, go to the status page: it keeps asking the server, Razorpay's own
         // message can still confirm the order, and no Pay button is left to press twice.
@@ -225,6 +231,8 @@ const Checkout = () => {
     toast.dismiss();
     // No payment page will clear the cart for a UPI on Delivery order, so do it here.
     clearCart();
+    orderedRef.current = true;
+    clearCheckoutDraft();
     navigate(`/payment-status?order=${encodeURIComponent(dbOrderId)}`, { replace: true });
     return true;
   };
@@ -378,7 +386,7 @@ const Checkout = () => {
             </Step>
 
             <Step id="checkout-payment" title="How will you pay?">
-              <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} disabled={isSubmitting} labelledBy="checkout-payment" />
+              <PaymentMethodSelector value={paymentMethod} onChange={setPaymentMethod} disabled={isSubmitting} labelledBy="checkout-payment" available={onlinePayment ? ['razorpay', 'upi_on_delivery'] : ['upi_on_delivery']} />
               <p className="mt-3 text-gray-600">
                 {isUpiOnDelivery
                   ? 'Nothing is charged now. You pay the full amount by UPI when the order arrives.'

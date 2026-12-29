@@ -57,14 +57,14 @@ const CategoryMenu = () => {
               aria-current={current === root.slug ? 'page' : undefined}
               className={cn(
                 'inline-flex shrink-0 items-center border-b-[3px] border-t-[3px] border-transparent text-gray-700 transition-colors duration-150 hover:text-gray-900',
-                current === root.slug && 'border-b-signal font-semibold text-gray-900',
+                current === root.slug && 'border-b-gray-900 font-semibold text-gray-900',
               )}
             >
               {categoryDisplayName(root.slug, root.name)}
             </Link>
           ))}
         </div>
-        <Link to="/projects" className="hidden shrink-0 items-center text-gray-700 hover:text-gray-900 xl:inline-flex">Projects</Link>
+        <Link to="/ideas" className="hidden shrink-0 items-center text-gray-700 hover:text-gray-900 xl:inline-flex">Ideas</Link>
         <Link to="/contact" className="inline-flex shrink-0 items-center text-gray-700 hover:text-gray-900">Contact</Link>
       </nav>
 
@@ -76,9 +76,8 @@ const CategoryMenu = () => {
         <div className="wrap columns-3 gap-10 py-8 xl:columns-4">
           {tree.map((root) => (
             <div key={root.id} className="mb-7 break-inside-avoid">
-              <Link to={categoryShopUrl(root.slug)} className="flex items-baseline justify-between gap-3 text-lg font-semibold leading-snug hover:underline hover:decoration-signal hover:decoration-2 hover:underline-offset-4">
+              <Link to={categoryShopUrl(root.slug)} className="block text-lg font-semibold leading-snug hover:underline hover:decoration-signal hover:decoration-2 hover:underline-offset-4">
                 {categoryDisplayName(root.slug, root.name)}
-                <span className="text-sm font-normal text-gray-500">{root.productCount}</span>
               </Link>
               {root.children.length > 0 && (
                 <ul className="mt-1.5 space-y-0.5">

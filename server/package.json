@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env src/main.ts",
     "pg:start": "node --env-file=.env scripts/pg.ts start",
     "pg:stop": "node --env-file=.env scripts/pg.ts stop",
+    "images": "node --env-file=.env scripts/images.ts",
     "db": "node --env-file-if-exists=.env scripts/db.ts",
     "test": "node --test tests/*.test.ts",
     "types": "tsc --noEmit"

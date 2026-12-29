@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { setOrderStatus, type AdminOrder } from '@/api/admin';
 import OpenInMapsLink from '@/components/OpenInMapsLink';
 import ProductImage from '@/components/product/ProductImage';
+import { useHistoryState } from '@/hooks/useHistoryState';
 import WhatsAppIcon from '@/components/WhatsAppIcon';
 import { cleanContactPhone, formatOrderAmount, formatOrderDiscount, getOrderStatusOptions, getPaymentStatusInfo } from '@/lib/adminOrders';
 import { getErrorMessage } from '@/lib/errors';
@@ -81,11 +82,11 @@ const OrdersPanel = ({ initialStatus = 'all', initialQuery = '' }: OrdersPanelPr
   const { data: orders, isPending, isError, refetch } = useAdminOrders();
   const refresh = useRefreshAdmin();
   const confirm = useConfirm();
-  const [status, setStatus] = useState(FILTERS.some((filter) => filter.key === initialStatus) ? initialStatus : 'all');
-  const [query, setQuery] = useState(initialQuery);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [status, setStatus] = useHistoryState('status', FILTERS.some((filter) => filter.key === initialStatus) ? initialStatus : 'all');
+  const [query, setQuery] = useHistoryState('query', initialQuery);
+  const [expanded, setExpanded] = useHistoryState<string | null>('expanded', null);
   const [saving, setSaving] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useHistoryState('page', 0);
 
   const shown = useMemo(() => {
     const text = query.trim().toLowerCase();

@@ -2,14 +2,9 @@ import { Link } from 'react-router-dom';
 import PageShell from '@/components/layout/PageShell';
 import WhatsAppIcon from '@/components/WhatsAppIcon';
 import HomeBrands from '@/components/home/HomeBrands';
-import { useBrands, useCategoryTree } from '@/hooks/useCatalog';
 import { whatsappLink } from '@/lib/site';
 
 const About = () => {
-  const { data: tree } = useCategoryTree();
-  const { data: brands } = useBrands();
-  const products = tree?.reduce((sum, root) => sum + root.productCount, 0);
-
   return (
     <PageShell title="About">
       <div className="grid border-b border-gray-200 lg:grid-cols-2">
@@ -23,12 +18,12 @@ const About = () => {
             <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className="btn btn-line"><WhatsAppIcon />Talk to us</a>
           </div>
         </div>
-        <img src="/images/home/materials-studio.webp" alt="Wood, stone-finish and fluted panels standing in a studio" width={1024} height={880} className="h-full max-h-[40rem] w-full object-cover" />
+        <div aria-hidden="true" className="grid aspect-square grid-cols-2 gap-0.5 bg-gray-900 lg:aspect-auto lg:h-full lg:max-h-[42rem] lg:min-h-[34rem]">
+          {['laminates', 'hardware', 'lighting', 'pipes'].map((name) => <img key={name} src={`/images/home/photo/${name}-tile.webp`} alt="" decoding="async" className="h-full min-h-0 w-full object-cover" />)}
+        </div>
       </div>
       <section aria-labelledby="about-how" className="wrap py-12 sm:py-16">
-        <h2 id="about-how" className="title max-w-2xl text-3xl sm:text-4xl">
-          {products && brands ? `${products.toLocaleString('en-IN')} products from ${brands.length} brands` : 'Named brands, clear prices'}
-        </h2>
+        <h2 id="about-how" className="title max-w-2xl text-3xl sm:text-4xl">Brands you know, prices you can see</h2>
         <p className="mt-4 max-w-2xl text-lg leading-relaxed text-gray-700">
           Every product shows its brand, price and specifications before you order. If you’re not sure what will fit or match, send a photo or a list on WhatsApp and we’ll help you choose.
         </p>

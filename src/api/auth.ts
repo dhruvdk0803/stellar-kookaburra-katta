@@ -9,11 +9,11 @@ export interface User {
   role: 'customer' | 'admin';
 }
 
-export const fetchMe = () => api<{ user: User | null; googleEnabled: boolean }>('/auth/me');
+export const fetchMe = () => api<{ user: User | null; googleEnabled: boolean; onlinePayment: boolean }>('/auth/me');
 export const signIn = (email: string, password: string) => api('/auth/login', { method: 'POST', body: { email, password } });
 export const signOut = () => api('/auth/logout', { method: 'POST' });
-/** The account opens once the customer follows the link sent to their email. */
-export const signUp = (input: { name: string; email: string; password: string }) => api('/auth/register', { method: 'POST', body: input });
+/** With `needsConfirmation` the account opens once the customer follows the link in their email; otherwise they are signed in. */
+export const signUp = (input: { name: string; email: string; password: string }) => api<{ needsConfirmation: boolean }>('/auth/register', { method: 'POST', body: input });
 export const confirmEmail = (token: string) => api('/auth/confirm-email', { method: 'POST', body: { token } });
 export const requestPasswordReset = (email: string) => api('/auth/forgot-password', { method: 'POST', body: { email } });
 export const resetPassword = (token: string, password: string) => api('/auth/reset-password', { method: 'POST', body: { token, password } });

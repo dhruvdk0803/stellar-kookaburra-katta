@@ -1,0 +1,8 @@
+[Unit]
+Description=Keep Katta connected to the web gateway
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/katta/gateway.sh

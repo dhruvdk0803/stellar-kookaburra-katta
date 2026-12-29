@@ -1,22 +1,38 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
 
-const FACTS = [
-  { title: 'Delivery', text: 'Shipping is free on every order. In Jaipur we try to deliver available items in under 2 hours, though it isn’t guaranteed.', link: '/shipping', label: 'Shipping details' },
-  { title: 'Payment', text: 'Pay online by card, UPI, net banking or wallet, or choose UPI on Delivery and pay when it arrives.', link: '/shipping', label: 'Payment options' },
-  { title: 'Returns', text: 'Unused items can go back within 2 days. Laminates, panels, doorskins and digital locks are not returnable unless damaged or wrong.', link: '/returns', label: 'Return policy' },
+interface Fact { title: string; text: string; link: string; label: string }
+
+const FACTS: (Fact & { offline?: Pick<Fact, 'title' | 'text'> })[] = [
+  { title: 'Free delivery, even on one hinge', text: 'There’s no minimum order. In Jaipur we try to bring available items in under 2 hours, though we can’t guarantee it.', link: '/shipping', label: 'How delivery works' },
+  {
+    title: 'Pay the way you like',
+    text: 'Card, UPI, net banking or wallet when you order, or UPI when it reaches you.',
+    // Until online payment is switched on.
+    offline: { title: 'Pay when it arrives', text: 'Choose UPI on Delivery and pay by UPI when your order reaches you. Nothing in advance.' },
+    link: '/shipping',
+    label: 'Payment options',
+  },
+  { title: 'Changed your mind?', text: 'Return unused items within 2 days. Laminates, panels, doorskins and digital locks can’t be returned unless they arrive damaged or wrong.', link: '/returns', label: 'Return policy' },
 ];
 
-const HomeFacts = () => (
-  <section aria-label="Delivery, payment and returns" className="wrap py-12 sm:py-16">
-    <dl className="grid gap-8 md:grid-cols-3 md:gap-10">
-      {FACTS.map((fact) => (
-        <div key={fact.title} className="border-t-2 border-gray-900 pt-4">
-          <dt className="title text-xl">{fact.title}</dt>
-          <dd className="mt-2 text-pretty text-gray-700">{fact.text} <Link to={fact.link} className="link whitespace-nowrap">{fact.label}</Link></dd>
-        </div>
-      ))}
-    </dl>
-  </section>
-);
+const HomeFacts = () => {
+  const { onlinePayment } = useAuth();
+  return (
+    <section aria-label="Delivery, payment and returns" className="border-t border-gray-200">
+      <dl className="wrap grid gap-8 py-12 sm:py-14 md:grid-cols-3 md:gap-12">
+        {FACTS.map((fact) => {
+          const { title, text } = !onlinePayment && fact.offline ? fact.offline : fact;
+          return (
+            <div key={fact.title}>
+              <dt className="title text-xl">{title}</dt>
+              <dd className="mt-2 text-pretty text-gray-700">{text} <Link to={fact.link} className="link whitespace-nowrap">{fact.label}</Link></dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+};
 
 export default HomeFacts;

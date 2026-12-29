@@ -16,8 +16,9 @@ export interface Db extends Queryable {
   close(): Promise<void>;
 }
 
-export const createDb = (connectionString: string): Db => {
-  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000, options: '-c timezone=UTC -c statement_timeout=20000' });
+/** `settings` are extra PostgreSQL options for each connection, e.g. "-c search_path=x". */
+export const createDb = (connectionString: string, settings = ''): Db => {
+  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000, options: `-c timezone=UTC -c statement_timeout=20000 ${settings}`.trim() });
   // A dropped idle connection must not take the whole server down.
   pool.on('error', (error) => console.error('Database connection lost', error.message));
   return {

@@ -46,14 +46,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export const categoryDisplayName = (slug: string, name: string): string => CATEGORY_LABELS[slug] || name.trim();
 
-// Used when a category's automatically picked product photo is not representative.
-// A photo the admin sets on the category itself always wins over these.
-const CATEGORY_COVERS: Record<string, string> = {
-  'furniture-fitting': '/images/categories/furniture-fitting.jpg',
-  sunmica: '/images/products/rockstar_premium/1659-sf-mochoa.png',
-  'apollo-cpvc-fittings-pipes': 'https://jcqqepifotecmrjdyeup.supabase.co/storage/v1/object/public/product-images/products/f32046ae-a4f3-4280-9b6b-a1b394193865.png',
-};
-
 const normalise = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/s$/, '');
 
@@ -92,7 +84,7 @@ export function pickHomeCategories(rows: HomeCategoryRow[], brandNames: string[]
         id: row.id,
         name: CATEGORY_LABELS[row.slug] || row.name.trim(),
         slug: row.slug,
-        image: row.image_url || CATEGORY_COVERS[row.slug] || row.thumbnail_url || childPhoto || null,
+        image: row.image_url || row.thumbnail_url || childPhoto || null,
         productCount: row.product_count,
       };
     });

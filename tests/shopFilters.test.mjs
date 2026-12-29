@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyShopFilters, filtersFromParams, filtersToParams, toggleFacet } from '../src/lib/shopFilters.ts';
+import { applyShopFilters, filtersFromParams, filtersToParams, toggleFacet, toggleCategory } from '../src/lib/shopFilters.ts';
 
 const categories = [
   { id: 'fit', name: 'Furniture Fitting', slug: 'furniture-fitting', parent_id: null },
@@ -50,4 +50,15 @@ test('filters survive a round trip through the URL, and bad prices are ignored',
 test('toggling a facet ignores letter case', () => {
   assert.deepEqual(toggleFacet(['Ebco'], 'ebco'), []);
   assert.deepEqual(toggleFacet(['ebco'], 'havells'), ['ebco', 'havells']);
+});
+
+test('ticking a subcategory narrows its department, and the other way round', () => {
+  const all = [
+    { id: '1', name: 'Fans', slug: 'fans', parent_id: null }, { id: '2', name: 'Ceiling Fans', slug: 'ceiling-fans', parent_id: '1' },
+    { id: '3', name: 'Wall Fans', slug: 'wall-fans', parent_id: '1' }, { id: '4', name: 'Lighting', slug: 'lighting', parent_id: null },
+  ];
+  assert.deepEqual(toggleCategory(['fans', 'lighting'], all[1], all), ['lighting', 'ceiling-fans']);
+  assert.deepEqual(toggleCategory(['ceiling-fans'], all[2], all), ['ceiling-fans', 'wall-fans']);
+  assert.deepEqual(toggleCategory(['ceiling-fans', 'wall-fans', 'lighting'], all[0], all), ['lighting', 'fans']);
+  assert.deepEqual(toggleCategory(['ceiling-fans', 'lighting'], all[1], all), ['lighting']);
 });
