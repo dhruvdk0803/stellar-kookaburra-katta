@@ -145,6 +145,29 @@ export const authRoutes: Routes = (app, { db, config, mail, google, razorpay }) 
     return { user: await one(db, 'UPDATE users SET name = $2, phone = $3 WHERE id = $1 RETURNING id, email, name, phone, role', [user.id, input.name, input.phone]) };
   });
 
+  /** Orders are business records and stay, without the account's name, email and phone number. */
+  app.delete('/me', strict, async (request, reply) => {
+    const user = requireUser(request);
+    if (user.role === 'admin') throw new HttpError(403, 'Staff accounts can’t be deleted here, so the shop is never locked out.');
+    await db.tx(async (client) => {
+      await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [user.id]);
+      if (!(await one(client, 'SELECT 1 FROM orders WHERE user_id = $1 LIMIT 1', [user.id]))) {
+        await client.query('DELETE FROM users WHERE id = $1', [user.id]);
+        return;
+      }
+      for (const table of ['sessions', 'google_accounts', 'email_tokens']) await client.query(`DELETE FROM ${table} WHERE user_id = $1`, [user.id]);
+      await client.query('UPDATE reviews SET user_id = NULL WHERE user_id = $1', [user.id]);
+      // The exact spot on the map is only needed until the goods have arrived.
+      await client.query(`UPDATE orders SET delivery_latitude = NULL, delivery_longitude = NULL, delivery_location_label = NULL WHERE user_id = $1 AND status IN ('delivered', 'cancelled')`, [user.id]);
+      await client.query(
+        `UPDATE users SET email = 'deleted-' || id || '@deleted.invalid', name = 'Deleted account', phone = NULL,
+           password_hash = NULL, email_verified_at = NULL, last_login_at = NULL WHERE id = $1`, [user.id]);
+    });
+    failures.delete(user.email);
+    await endSession(db, config, reply, undefined);
+    return { ok: true };
+  });
+
   app.get('/google', strict, async (request, reply) => {
     if (!google) throw new HttpError(404, 'Google sign-in is not switched on.');
     const { next, app: challenge } = read(z.object({ next: z.string().optional(), app: z.string().regex(/^[\w-]{43}$/).optional() }), request.query);

@@ -172,6 +172,7 @@ const Account = () => {
             {user.role === 'admin' && <li className="border-b border-gray-200"><Link to="/admin" className="block py-3 font-medium hover:underline">Admin panel</Link></li>}
             <li className="border-b border-gray-200"><Link to="/wishlist" className="block py-3 font-medium hover:underline">Wishlist</Link></li>
             <li className="border-b border-gray-200"><button type="button" onClick={async () => { await signOut(); navigate('/'); }} className="block w-full py-3 text-left font-medium hover:underline">Sign out</button></li>
+            {user.role !== 'admin' && <li className="border-b border-gray-200"><Link to="/delete-account" className="block py-3 font-medium hover:underline">Delete account</Link></li>}
           </ul>
         </aside>
       </div>

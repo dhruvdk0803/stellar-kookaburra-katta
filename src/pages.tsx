@@ -42,6 +42,7 @@ export const PAGES: PageRoute[] = [
   { path: '/returns', file: 'src/pages/Returns.tsx', Page: page(() => import('./pages/Returns')), server: true },
   { path: '/privacy-policy', file: 'src/pages/PrivacyPolicy.tsx', Page: page(() => import('./pages/PrivacyPolicy')), server: true },
   { path: '/terms-of-service', file: 'src/pages/TermsOfService.tsx', Page: page(() => import('./pages/TermsOfService')), server: true },
+  { path: '/delete-account', file: 'src/pages/DeleteAccount.tsx', Page: page(() => import('./pages/DeleteAccount')), server: true },
   { path: '/plumbing', file: 'src/pages/Plumbing.tsx', Page: page(() => import('./pages/Plumbing')) },
   { path: '/cart', file: 'src/pages/Cart.tsx', Page: page(() => import('./pages/Cart')) },
   { path: '/checkout', file: 'src/pages/Checkout.tsx', Page: page(() => import('./pages/Checkout')) },

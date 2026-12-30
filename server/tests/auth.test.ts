@@ -140,6 +140,34 @@ test('Google sign-in in the Android app: only the app that asked gets in, once',
   await app.close();
 });
 
+test('customers can delete their account; orders stay without their details', async () => {
+  const { rows: [plain] } = await shop.db.query(`INSERT INTO users (email, name, phone) VALUES ('plain@example.com', 'Plain', '99') RETURNING id`);
+  const { rows: [buyer] } = await shop.db.query(`INSERT INTO users (email, name, phone) VALUES ('buyer@example.com', 'Buyer', '98') RETURNING id`);
+  const { rows: [boss] } = await shop.db.query(`INSERT INTO users (email, role) VALUES ('boss@example.com', 'admin') RETURNING id`);
+  await shop.db.query(`INSERT INTO google_accounts (google_sub, user_id) VALUES ('g-buyer', $1)`, [buyer!.id]);
+  await shop.db.query(`INSERT INTO orders (user_id, status, total_amount, address, delivery_latitude, delivery_longitude) VALUES ($1, 'delivered', 10, 'MI Road', 26.9, 75.8), ($1, 'shipped', 10, 'MI Road', 26.9, 75.8)`, [buyer!.id]);
+  const remove = async (id: string) => {
+    const token = `token-${id}`;
+    await shop.db.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')`, [createHash('sha256').update(token).digest('hex'), id]);
+    const cookies = { katta_session: token };
+    const answer = await shop.app.inject({ method: 'DELETE', url: '/api/auth/me', cookies });
+    return { status: answer.statusCode, user: (await shop.app.inject({ url: '/api/auth/me', cookies })).json().user };
+  };
+  assert.equal((await shop.app.inject({ method: 'DELETE', url: '/api/auth/me' })).statusCode, 401);
+  assert.deepEqual(await remove(plain!.id), { status: 200, user: null });
+  assert.equal((await shop.db.query('SELECT 1 FROM users WHERE id = $1', [plain!.id])).rowCount, 0);
+
+  assert.deepEqual(await remove(buyer!.id), { status: 200, user: null });
+  const left = (await shop.db.query('SELECT email, name, phone FROM users WHERE id = $1', [buyer!.id])).rows[0];
+  assert.deepEqual(left, { email: `deleted-${buyer!.id}@deleted.invalid`, name: 'Deleted account', phone: null });
+  assert.equal((await shop.db.query('SELECT 1 FROM google_accounts WHERE user_id = $1', [buyer!.id])).rowCount, 0);
+  const orders = (await shop.db.query('SELECT status, delivery_latitude FROM orders WHERE user_id = $1 ORDER BY status', [buyer!.id])).rows;
+  assert.deepEqual(orders, [{ status: 'delivered', delivery_latitude: null }, { status: 'shipped', delivery_latitude: 26.9 }]);
+
+  const kept = await remove(boss!.id);
+  assert.deepEqual([kept.status, kept.user.email], [403, 'boss@example.com']);
+});
+
 test('passwords copied from Supabase keep working', async () => {
   // Supabase writes the $2a$ kind of bcrypt hash.
   const { default: bcrypt } = await import('bcryptjs');

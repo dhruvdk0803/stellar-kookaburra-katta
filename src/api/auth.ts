@@ -18,5 +18,6 @@ export const confirmEmail = (token: string) => api('/auth/confirm-email', { meth
 export const requestPasswordReset = (email: string) => api('/auth/forgot-password', { method: 'POST', body: { email } });
 export const resetPassword = (token: string, password: string) => api('/auth/reset-password', { method: 'POST', body: { token, password } });
 export const updateMyProfile = (profile: { name: string; phone: string }) => api<{ user: User }>('/auth/me', { method: 'PATCH', body: profile });
+export const deleteMyAccount = () => api('/auth/me', { method: 'DELETE' });
 /** A normal page visit, because Google shows its own page first. */
 export const googleSignInUrl = (nextPath: string) => `/api/auth/google?next=${encodeURIComponent(nextPath)}`;

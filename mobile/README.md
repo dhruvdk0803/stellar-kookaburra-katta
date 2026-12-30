@@ -6,7 +6,7 @@ What the app adds: its own icon, the phone's Back button, a page for when there 
 
 ## Building
 
-Needs JDK 21 and the Android SDK (platform 35).
+Needs JDK 21 and the Android SDK (platform 36).
 
 ```bash
 npm ci && npx cap sync android
@@ -14,6 +14,14 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 ```
 
 The app for testing is then `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### For Google Play
+
+```bash
+./gradlew bundleRelease -PkattaSigning=D:/Katta-signing/signing.properties
+```
+
+The file to upload is `android/app/build/outputs/bundle/release/app-release.aab`. Raise `versionCode` in `android/app/build.gradle` before every upload. The store texts, pictures and upload steps are in `store/PLAY-STORE.md`.
 
 ## Good to know
 

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import TextPage from '@/components/content/TextPage';
 
 const PrivacyPolicy = () => (
@@ -27,6 +28,11 @@ const PrivacyPolicy = () => (
     <section>
       <h2>4. Security</h2>
       <p>We take reasonable measures to help protect information about you from loss, theft, misuse, and unauthorized access, disclosure, alteration, and destruction.</p>
+    </section>
+
+    <section>
+      <h2>5. Deleting Your Account</h2>
+      <p>You can delete your account at any time on the <Link to="/delete-account">Delete account</Link> page, on the website or in the app. That page also lists what we delete and what we keep.</p>
     </section>
   </TextPage>
 );
