@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { ORIGIN, PASSWORD, settle, startShop, type Shop } from './helpers.ts';
 
@@ -101,6 +102,41 @@ test('Google joins the right account and disarms a password someone else set', a
   await signIn();
   const { rows } = await shop.db.query(`SELECT password_hash, email_verified_at FROM users WHERE email = 'gita@example.com'`);
   assert.deepEqual([rows.length, rows[0]!.password_hash, rows[0]!.email_verified_at !== null], [1, null, true]);
+  await app.close();
+});
+
+test('Google sign-in in the Android app: only the app that asked gets in, once', async () => {
+  let nonce = '';
+  const profile = { sub: 'g-app', email: 'app@example.com', emailVerified: true, name: 'App' };
+  const google = { authorizeUrl: (input: { state: string; nonce: string }) => { nonce = input.nonce; return `https://google.test/?state=${input.state}`; }, exchange: async (input: { nonce: string }) => { assert.equal(input.nonce, nonce); return profile; } };
+  const { buildApp } = await import('../src/app.ts');
+  const app = await buildApp({ ...shop.context, google });
+  const verifier = 'v'.repeat(43);
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const inBrowser = async (tamper = false) => {
+    const start = await app.inject({ url: `/api/auth/google?next=/checkout&app=${challenge}` });
+    const cookie = start.cookies.find((item) => item.name === 'katta_google')!;
+    const state = tamper ? 'x' : new URL(start.headers.location as string).searchParams.get('state');
+    return app.inject({ url: `/api/auth/google/callback?code=c&state=${state}`, cookies: { katta_google: cookie.value } });
+  };
+  const codeIn = (html: string) => /com\.kattainterior\.app:\/\/signin\?code=([\w-]+)/.exec(html)![1]!;
+  const swap = (code: string, proof = verifier) => app.inject({ method: 'POST', url: '/api/auth/google/app', payload: { code, verifier: proof } });
+
+  const page = await inBrowser();
+  assert.equal(page.cookies.some((item) => item.name === 'katta_session' && item.value), false, 'the browser stays signed out');
+  const code = codeIn(page.body);
+  const inApp = await swap(code);
+  assert.deepEqual([inApp.statusCode, inApp.json()], [200, { next: '/checkout' }]);
+  const session = inApp.cookies.find((item) => item.name === 'katta_session')!.value;
+  const me = await app.inject({ url: '/api/auth/me', cookies: { katta_session: session } });
+  assert.equal(me.json().user.email, 'app@example.com');
+  assert.equal((await swap(code)).statusCode, 400, 'a code works once');
+
+  const stolen = codeIn((await inBrowser()).body);
+  assert.equal((await swap(stolen, 'w'.repeat(43))).statusCode, 400, 'a code is useless without the secret');
+  assert.equal((await swap(stolen)).statusCode, 400, 'and a wrong try uses it up');
+  assert.match((await inBrowser(true)).body, /signin\?error=google/);
+  assert.equal((await app.inject({ url: '/api/auth/google?app=short' })).statusCode, 400);
   await app.close();
 });
 

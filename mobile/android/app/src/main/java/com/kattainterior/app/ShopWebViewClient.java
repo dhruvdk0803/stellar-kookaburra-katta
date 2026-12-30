@@ -1,6 +1,5 @@
 package com.kattainterior.app;
 
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -19,11 +18,13 @@ class ShopWebViewClient extends BridgeWebViewClient {
     private static final String HOME = "https://" + LinkRules.SHOP_HOST + "/";
 
     private final Bridge bridge;
+    private final GoogleSignIn google;
     private String failedUrl = HOME;
 
-    ShopWebViewClient(Bridge bridge) {
+    ShopWebViewClient(Bridge bridge, GoogleSignIn google) {
         super(bridge);
         this.bridge = bridge;
+        this.google = google;
     }
 
     @Override
@@ -40,11 +41,17 @@ class ShopWebViewClient extends BridgeWebViewClient {
                 view.loadUrl(failedUrl);
                 return true;
             case GOOGLE_SIGN_IN:
-                explainGoogle(view);
+                google.start(url);
                 return true;
             default:
                 return true;
         }
+    }
+
+    @Override
+    public void onPageFinished(WebView view, String url) {
+        super.onPageFinished(view, url);
+        google.pageReady(view);
     }
 
     @Override
@@ -78,15 +85,5 @@ class ShopWebViewClient extends BridgeWebViewClient {
         } catch (ActivityNotFoundException | URISyntaxException | SecurityException e) {
             Toast.makeText(bridge.getContext(), R.string.no_app, Toast.LENGTH_LONG).show();
         }
-    }
-
-    /** Google refuses to sign anyone in inside an app's own web view. */
-    private void explainGoogle(WebView view) {
-        new AlertDialog.Builder(bridge.getActivity())
-            .setTitle(R.string.google_title)
-            .setMessage(R.string.google_message)
-            .setPositiveButton(R.string.google_set_password, (dialog, which) -> view.loadUrl(HOME + "forgot-password"))
-            .setNegativeButton(R.string.google_use_email, null)
-            .show();
     }
 }

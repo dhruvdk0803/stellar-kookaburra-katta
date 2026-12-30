@@ -17,7 +17,7 @@ The app for testing is then `android/app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Good to know
 
-- **Google sign-in** doesn't work inside the app, because Google blocks it in web views. The app explains this and offers to set a password.
+- **Google sign-in** opens in the phone's browser, because Google blocks it inside apps, and then returns to the app. It needs the `/api/auth/google/app` address on the live server, so the server must be updated before the app.
 - **Online payment** is switched off on the live site. Before switching it on, make a test payment in the app with each of UPI, card and net banking.
 - `com.kattainterior.app` is the app's permanent name on Google Play. It can't change after the first release.
 - This repository is public. Never commit the signing key or its password.

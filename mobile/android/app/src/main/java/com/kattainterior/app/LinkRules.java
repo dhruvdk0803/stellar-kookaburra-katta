@@ -14,6 +14,7 @@ final class LinkRules {
     /** Capacitor opens the app's own offline page at this host. */
     private static final String OFFLINE_HOST = "localhost";
     static final String RETRY_PATH = "/app-retry";
+    static final String GOOGLE_PATH = "/api/auth/google";
 
     /** Phone, mail, WhatsApp and the payment apps Razorpay can hand over to. */
     private static final Set<String> APP_SCHEMES = new HashSet<>(Arrays.asList(
@@ -31,7 +32,7 @@ final class LinkRules {
         if (!mainFrame) return Action.STAY;
         if (kind.equals("https") && OFFLINE_HOST.equalsIgnoreCase(host)) return RETRY_PATH.equals(path) ? Action.RETRY : Action.IGNORE;
         if (!kind.equals("https") || !SHOP_HOST.equalsIgnoreCase(host)) return Action.OPEN_OUTSIDE;
-        if ("/api/auth/google".equals(path)) return Action.GOOGLE_SIGN_IN;
+        if (GOOGLE_PATH.equals(path)) return Action.GOOGLE_SIGN_IN;
         return Action.STAY;
     }
 }

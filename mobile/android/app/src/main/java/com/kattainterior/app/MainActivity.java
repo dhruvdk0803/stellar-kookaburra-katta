@@ -1,5 +1,6 @@
 package com.kattainterior.app;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebView;
@@ -7,6 +8,8 @@ import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+
+    private GoogleSignIn google;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -16,8 +19,11 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() == null) return;
 
         WebView view = getBridge().getWebView();
-        getBridge().setWebViewClient(new ShopWebViewClient(getBridge()));
+        google = new GoogleSignIn(this);
+        getBridge().setWebViewClient(new ShopWebViewClient(getBridge(), google));
         view.setDownloadListener((url, userAgent, disposition, type, length) -> files.save(view, url));
+
+        google.receive(getIntent(), view);
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -28,6 +34,13 @@ public class MainActivity extends BridgeActivity {
                 else moveTaskToBack(true);
             }
         });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Capacitor also calls this while starting, before the page exists; onCreate covers that.
+        if (google != null) google.receive(intent, getBridge().getWebView());
     }
 
     /** How far Back goes, passing over the offline page and the failed page before it. 0 when there is nowhere to go. */

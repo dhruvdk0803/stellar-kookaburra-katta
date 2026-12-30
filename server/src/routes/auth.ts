@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { createEmailToken, endSession, newToken, SESSION_COOKIE, startSession, useEmailToken } from '../auth.ts';
+import { createEmailToken, endSession, hashToken, newToken, SESSION_COOKIE, startSession, useEmailToken } from '../auth.ts';
 import { read, requireUser, type Routes } from '../context.ts';
 import { one } from '../db.ts';
 import { HttpError } from '../errors.ts';
@@ -15,6 +15,17 @@ const Token = z.string().min(20).max(100);
 const WRONG_LOGIN = 'That email and password don’t match. Check them, or reset your password.';
 const NEXT_PATHS = ['/account', '/admin', '/checkout', '/cart', '/wishlist'];
 const GOOGLE_COOKIE = 'katta_google';
+/** Address that opens the Android app (mobile/android/app/src/main/AndroidManifest.xml). */
+const APP_LINK = 'com.kattainterior.app://signin';
+const HANDOVER_MS = 2 * 60_000;
+const sha256 = (value: string) => createHash('sha256').update(value).digest('base64url');
+
+/** Browsers may refuse to open an app by themselves, so there is a button too. */
+const backToAppPage = (query: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Katta Interiors</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#141412;text-align:center}a{background:#141412;color:#fff;text-decoration:none;padding:.875rem 2rem;border-radius:.5rem;font-weight:600}</style></head>
+<body><h1>Almost done</h1><p>Go back to the app to continue.</p><a id="app" href="${APP_LINK}?${query}">Open the Katta app</a>
+<script>location.href = document.getElementById('app').href;</script></body></html>`;
 
 // Wrong passwords per email address, on top of the per-visitor limit, so many
 // computers together can't keep guessing at one account.
@@ -23,6 +34,10 @@ const FAILURE_WINDOW_MS = 15 * 60_000;
 
 export const authRoutes: Routes = (app, { db, config, mail, google, razorpay }) => {
   const failures = new Map<string, { count: number; until: number }>();
+  // Google refuses to work inside the Android app, so there the sign-in happens in the phone's browser.
+  // The app then swaps a one-time code for its own session, and proves with a secret that it was
+  // the one who asked: a code seen or sent by anyone else is worthless.
+  const handovers = new Map<string, { userId: string; challenge: string; next: string; until: number }>();
   const strict = { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } };
   const emails = { config: { rateLimit: { max: 6, timeWindow: '10 minutes' } } };
   const link = (route: string, token: string) => new URL(`${route}?token=${token}`, config.PUBLIC_URL).href;
@@ -132,23 +147,25 @@ export const authRoutes: Routes = (app, { db, config, mail, google, razorpay }) 
 
   app.get('/google', strict, async (request, reply) => {
     if (!google) throw new HttpError(404, 'Google sign-in is not switched on.');
-    const { next } = read(z.object({ next: z.string().optional() }), request.query);
+    const { next, app: challenge } = read(z.object({ next: z.string().optional(), app: z.string().regex(/^[\w-]{43}$/).optional() }), request.query);
     const state = newToken(), nonce = newToken(), verifier = newToken();
-    const value = JSON.stringify({ state, nonce, verifier, next: next && NEXT_PATHS.includes(next) ? next : '/account' });
+    const value = JSON.stringify({ state, nonce, verifier, next: next && NEXT_PATHS.includes(next) ? next : '/account', app: challenge });
     reply.setCookie(GOOGLE_COOKIE, value, { path: '/api/auth/google', httpOnly: true, sameSite: 'lax', secure: config.PUBLIC_URL.startsWith('https:'), maxAge: 600 });
-    return reply.redirect(google.authorizeUrl({ state, nonce, challenge: createHash('sha256').update(verifier).digest('base64url') }));
+    return reply.redirect(google.authorizeUrl({ state, nonce, challenge: sha256(verifier) }));
   });
 
   app.get('/google/callback', strict, async (request, reply) => {
-    const back = (path: string) => reply.clearCookie(GOOGLE_COOKIE, { path: '/api/auth/google' }).redirect(new URL(path, config.PUBLIC_URL).href);
     const { code, state } = request.query as { code?: string; state?: string };
-    let saved: { state: string; nonce: string; verifier: string; next: string } | null = null;
+    let saved: { state: string; nonce: string; verifier: string; next: string; app?: string } | null = null;
     try { saved = JSON.parse(request.cookies[GOOGLE_COOKIE] ?? 'null'); } catch { /* treated as missing */ }
+    const toApp = (query: string) => reply.clearCookie(GOOGLE_COOKIE, { path: '/api/auth/google' }).type('text/html; charset=utf-8').send(backToAppPage(query));
+    const back = (path: string) => saved?.app && path.startsWith('/login') ? toApp('error=google')
+      : reply.clearCookie(GOOGLE_COOKIE, { path: '/api/auth/google' }).redirect(new URL(path, config.PUBLIC_URL).href);
     if (!google || !code || !saved || saved.state !== state) return back('/login?error=google');
     try {
       const profile = await google.exchange({ code, verifier: saved.verifier, nonce: saved.nonce });
       if (!profile.emailVerified || !profile.email) return back('/login?error=google');
-      await db.tx(async (client) => {
+      const appUser = await db.tx(async (client) => {
         let userId = (await one(client, 'SELECT user_id FROM google_accounts WHERE google_sub = $1', [profile.sub]))?.user_id as string | undefined;
         if (!userId) {
           // Same email: join the existing account. If its address was never confirmed, someone else may
@@ -162,12 +179,32 @@ export const authRoutes: Routes = (app, { db, config, mail, google, razorpay }) 
              RETURNING id`, [profile.email, profile.name]))!.id as string;
           await client.query('INSERT INTO google_accounts (google_sub, user_id) VALUES ($1, $2)', [profile.sub, userId]);
         }
+        // For the app, the browser itself stays signed out.
+        if (saved.app) return userId;
         await startSession(client, config, reply, userId);
       });
-      return back(NEXT_PATHS.includes(saved.next) ? saved.next : '/account');
+      const next = NEXT_PATHS.includes(saved.next) ? saved.next : '/account';
+      if (!appUser || !saved.app) return back(next);
+      const now = Date.now(), handover = newToken();
+      handovers.forEach((entry, key) => { if (entry.until < now) handovers.delete(key); });
+      handovers.set(hashToken(handover), { userId: appUser, challenge: saved.app, next, until: now + HANDOVER_MS });
+      return toApp(`code=${handover}`);
     } catch (error) {
       request.log.error({ err: error }, 'Google sign-in failed');
       return back('/login?error=google');
     }
+  });
+
+  app.post('/google/app', strict, async (request, reply) => {
+    const { code, verifier } = read(z.object({ code: Token, verifier: Token }), request.body);
+    const key = hashToken(code);
+    const handover = handovers.get(key);
+    // One try only, right or wrong.
+    handovers.delete(key);
+    if (!handover || handover.until < Date.now() || !timingSafeEqual(Buffer.from(sha256(verifier)), Buffer.from(handover.challenge))) {
+      throw new HttpError(400, 'This sign-in has expired. Please try again.');
+    }
+    await startSession(db, config, reply, handover.userId);
+    return { next: handover.next };
   });
 };
