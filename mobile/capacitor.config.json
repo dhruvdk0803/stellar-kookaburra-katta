@@ -1,0 +1,13 @@
+{
+  "appId": "com.kattainterior.app",
+  "appName": "Katta Interiors",
+  "webDir": "www",
+  "backgroundColor": "#ffffff",
+  "server": {
+    "url": "https://www.kattainterior.in",
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  }
+}
